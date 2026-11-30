@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
-import { webhookUrl } from "@/lib/digest-server";
+import { qaWebhookUrl } from "@/lib/digest-server";
 import { sameOrigin, sessionUser } from "@/lib/leads-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// QA 화면의 '제출': 팀원이 적은 문제·요청을 이름·시각과 함께 팀 슬랙(SLACK_WEBHOOK_URL)에 올린다.
+// QA 화면의 '제출': 팀원이 적은 문제·요청을 이름·시각과 함께 팀 슬랙(QA_SLACK_WEBHOOK_URL, 없으면 SLACK_WEBHOOK_URL)에 올린다.
 // 로그인한 사람이면 로그인 이름을, 아니면 화면에 적은 이름을 쓴다. 같은 IP는 1분에 5건까지만 받는다.
 const NOTE_MAX = 2000;
 const hits = new Map<string, number[]>();
@@ -28,7 +28,7 @@ const plain = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").repl
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  const url = webhookUrl();
+  const url = qaWebhookUrl();
   if (!url) return NextResponse.json({ error: "not_configured" }, { status: 503 });
   const ip = (req.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
   if (limited(ip)) return NextResponse.json({ error: "rate_limited" }, { status: 429 });

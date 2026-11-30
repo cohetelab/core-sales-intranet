@@ -1,0 +1,43 @@
+# main 푸시와 PR(열림·머지·닫힘)을 팀 슬랙 #core-sales-dev 로 알린다.
+# 웹훅 주소는 저장소 시크릿 SLACK_WEBHOOK_DEV 에서만 읽는다(없으면 조용히 건너뜀).
+name: Slack 알림
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, ready_for_review, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 슬랙으로 알리기
+        env:
+          HOOK: ${{ secrets.SLACK_WEBHOOK_DEV }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "SLACK_WEBHOOK_DEV 시크릿이 없어 건너뜁니다."; exit 0; fi
+          if [ "$EVENT" = "push" ]; then
+            TEXT=$(jq -r '
+              def esc: gsub("&";"&amp;") | gsub("<";"&lt;") | gsub(">";"&gt;");
+              "*main 푸시* · \((.pusher.name // "누군가") | esc) · 커밋 \(.commits | length)건\n"
+              + ([.commits[] | "• " + ((.message | split("\n")[0]) | esc) + " (" + .id[0:7] + ")"] | .[0:8] | join("\n"))
+              + (if (.commits | length) > 8 then "\n… 외 \((.commits | length) - 8)건" else "" end)
+              + "\n<" + .compare + "|변경 보기>"
+            ' "$GITHUB_EVENT_PATH")
+          else
+            TEXT=$(jq -r '
+              def esc: gsub("&";"&amp;") | gsub("<";"&lt;") | gsub(">";"&gt;");
+              .pull_request as $pr
+              | (if .action == "closed" then (if $pr.merged then "PR 머지됨" else "PR 닫힘" end)
+                 elif .action == "reopened" then "PR 다시 열림"
+                 else "PR 열림" end) as $label
+              | "*\($label)* · \($pr.user.login | esc)\n<\($pr.html_url)|#\($pr.number) \($pr.title | esc)>"
+            ' "$GITHUB_EVENT_PATH")
+          fi
+          PAYLOAD=$(jq -n --arg t "$TEXT" '{text: $t}')
+          curl -sS --fail-with-body -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$HOOK"

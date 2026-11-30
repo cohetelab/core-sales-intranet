@@ -11,11 +11,17 @@ import { getSnapshot } from "@/lib/sheet-source";
 const SLACK_PREFIX = "https://hooks.slack.com/services/";
 const DEV_PREFIX = "http://127.0.0.1:";
 
-export function webhookUrl(): string | null {
-  const u = (process.env.SLACK_WEBHOOK_URL ?? "").trim();
+function validWebhook(raw: string | undefined): string | null {
+  const u = (raw ?? "").trim();
   if (u.startsWith(SLACK_PREFIX) || (process.env.NODE_ENV !== "production" && u.startsWith(DEV_PREFIX))) return u;
   return null;
 }
+
+// 영업 일일 알림(digest)이 쓰는 웹훅
+export const webhookUrl = (): string | null => validWebhook(process.env.SLACK_WEBHOOK_URL);
+
+// QA 화면 제출이 쓰는 웹훅. 따로 정하지 않으면(QA_SLACK_WEBHOOK_URL 없음) 일일 알림과 같은 웹훅을 쓴다.
+export const qaWebhookUrl = (): string | null => validWebhook(process.env.QA_SLACK_WEBHOOK_URL) ?? webhookUrl();
 
 export const digestConfigured = () => webhookUrl() !== null;
 
