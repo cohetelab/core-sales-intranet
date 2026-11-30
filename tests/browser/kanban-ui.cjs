@@ -24,7 +24,7 @@ const ok = (name, cond, extra = "") => { console.log(`${cond ? "✓" : "✗"} ${
     const tag = `[${w}px]`;
     ok(`${tag} 칸반 영역이 가로 스크롤 가능한 상자`, m.ox === "auto" || m.ox === "scroll", JSON.stringify(m));
     ok(`${tag} 페이지 전체가 옆으로 밀리지 않음`, pageOverflow <= 1, String(pageOverflow));
-    ok(`${tag} 4개 열이 모두 존재`, (await p.locator("[data-stage]").count()) === 4 || local);
+    ok(`${tag} 5개 열이 모두 존재`, (await p.locator("[data-stage]").count()) === 5 || local);
     const needsScroll = m.sw > m.cw + 1;
     if (w <= 1200) ok(`${tag} 좁은 화면에서는 칸반이 실제로 넘침(스크롤 필요)`, needsScroll, `${m.sw} > ${m.cw}`);
     if (needsScroll) {
@@ -34,9 +34,9 @@ const ok = (name, cond, extra = "") => { console.log(`${cond ? "✓" : "✗"} ${
       await p.waitForTimeout(300);
       const sl = await board.evaluate((el) => el.scrollLeft);
       ok(`${tag} 오른쪽 끝까지 스크롤됨`, sl > 50, String(sl));
-      const lastCol = local ? p.locator(".min-w-\\[18rem\\]").last() : p.locator('[data-stage="won"]');
+      const lastCol = local ? p.locator(".min-w-\\[18rem\\]").last() : p.locator("[data-stage]").last();
       const lb = await lastCol.boundingBox();
-      ok(`${tag} 끝으로 가면 '계약' 열이 화면 안에 보임`, lb && lb.x >= 0 && lb.x + lb.width <= w + 2, JSON.stringify(lb));
+      ok(`${tag} 끝으로 가면 맨 끝 열(종료)이 화면 안에 보임`, lb && lb.x >= 0 && lb.x + lb.width <= w + 2, JSON.stringify(lb));
       // 마우스 휠(가로)로도 움직임
       await board.evaluate((el) => { el.scrollLeft = 0; });
       await board.scrollIntoViewIfNeeded(); // 담당 필터 칩이 늘어 좁은 화면에서 보드가 아래로 밀릴 수 있다

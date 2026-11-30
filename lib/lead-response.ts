@@ -12,8 +12,8 @@ const KST_MS = 9 * 3_600_000;
 const FAILED_TAG = "실패/종료";
 const NOTE_SUMMARY = "1차 상담 내용";
 const STAMP = /\[(\d{2})\.(\d{2}) (\d{2}):(\d{2}) [^\]\n]{1,40}\]/g;
-// 단계를 옮길 때 자동으로 남기는 줄("[11.20 16:30 Ian] (단계) 연락됨 → …"). 사람이 연락한 기록이 아니다.
-const STAGE_LINE = /^\[\d{2}\.\d{2} \d{2}:\d{2} [^\]\n]{1,40}\][ \t]?\(단계\)/;
+// 인트라넷이 자동으로 남기는 줄("[11.20 16:30 Ian] (단계) 연락됨 → …", "(제안서) 링크", "(제안서삭제) 링크"). 사람이 연락한 기록이 아니다.
+const STAGE_LINE = /^\[\d{2}\.\d{2} \d{2}:\d{2} [^\]\n]{1,40}\][ \t]?\((?:단계|제안서|제안서삭제)\)/;
 export const withoutStageLines = (text: string) => text.split("\n").filter((l) => !STAGE_LINE.test(l)).join("\n");
 
 // 상담 내용 안의 "[MM.DD HH:mm 이름]" 시각들을 시각(ms)으로. 표시에 연도가 없어서

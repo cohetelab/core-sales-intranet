@@ -4,10 +4,13 @@ import * as React from "react";
 import { ExternalLinkIcon } from "lucide-react";
 
 import { LeadRecordForm, type RecordResult } from "@/components/leads/lead-record-form";
+import { ProposalLinks } from "@/components/leads/proposal-links";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatKst } from "@/lib/format";
 import type { FieldKey } from "@/lib/lead-fields";
+import { OWNER_OPTIONS } from "@/lib/sales-reps";
 import type { Customer } from "@/lib/types";
 
 // 시트 연동 모드에서 리드를 눌렀을 때 오른쪽에 열리는 상세. (고객 상세 화면은 브라우저 저장 고객만 다룬다)
@@ -19,6 +22,7 @@ export function LeadDetailSheet({
   raw,
   user,
   onRecord,
+  onAssign,
   onClose,
 }: {
   customer: Customer | null;
@@ -28,6 +32,8 @@ export function LeadDetailSheet({
   raw?: Partial<Record<FieldKey, string>>; // 시트에서 가장 최근 문의 행의 수기 칸 원문
   user: string | null;
   onRecord: (id: string, changes: Partial<Record<FieldKey, string>>, base: Partial<Record<FieldKey, string>>) => Promise<RecordResult>;
+  // 담당 영업을 바꾼다(시트의 담당자 칸). 주면 상세 맨 위에 담당자 선택이 보인다.
+  onAssign?: (id: string, owner: string) => void | Promise<unknown>;
   onClose: () => void;
 }) {
   // 서버가 준 주소라도 구글 시트 주소일 때만 링크로 보여준다.
@@ -46,7 +52,26 @@ export function LeadDetailSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="space-y-4 px-4 pb-6 text-sm">
-              <dl className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-1.5">
+              <dl className="grid grid-cols-[5rem_1fr] items-center gap-x-3 gap-y-1.5">
+                {onAssign && (
+                  <>
+                    <dt className="text-muted-foreground">담당자</dt>
+                    <dd>
+                      <Select value={customer.owner} onValueChange={(v) => void onAssign(customer.id, v)}>
+                        <SelectTrigger className="h-8 w-48 text-xs" aria-label="담당자 선택">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(OWNER_OPTIONS.includes(customer.owner) ? OWNER_OPTIONS : [customer.owner, ...OWNER_OPTIONS]).map((o) => (
+                            <SelectItem key={o} value={o}>
+                              {o}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">연락처</dt>
                 <dd>{customer.phone ? <a href={`tel:${customer.phone}`} className="hover:underline">{customer.phone}</a> : "-"}</dd>
                 <dt className="text-muted-foreground">이메일</dt>
@@ -70,6 +95,7 @@ export function LeadDetailSheet({
                   시트에서 이 행 보기 <ExternalLinkIcon className="size-3" />
                 </a>
               )}
+              {raw && user && <ProposalLinks key={`${customer.id}-proposals`} consult={raw.consult} user={user} onSave={(changes, base) => onRecord(customer.id, changes, base)} />}
               {raw && user && (
                 <LeadRecordForm
                   key={customer.id}

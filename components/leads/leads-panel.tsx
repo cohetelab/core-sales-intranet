@@ -442,6 +442,7 @@ export function LeadsPanel() {
           raw={detailId ? sheet.meta[detailId]?.raw : undefined}
           user={sheet.user}
           onRecord={sheet.record}
+          onAssign={(id, owner) => assignOwner([id], owner)}
           onClose={() => setDetailId(null)}
         />
       </div>
@@ -985,6 +986,7 @@ export function LeadsPanel() {
           raw={detailId ? sheet.meta[detailId]?.raw : undefined}
           user={sheet.user}
           onRecord={sheet.record}
+          onAssign={(id, owner) => assignOwner([id], owner)}
           onClose={() => setDetailId(null)}
         />
       )}

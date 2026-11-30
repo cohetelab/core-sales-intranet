@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GripVerticalIcon, RefreshCw, SearchIcon } from "lucide-react";
 
+import { CloseDialog } from "@/components/leads/close-dialog";
 import { ContractDialog } from "@/components/leads/contract-dialog";
 import { LeadDetailSheet } from "@/components/leads/lead-detail-sheet";
 import { ColumnWarning } from "@/components/column-warning";
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDateTime, formatKRW, formatKst } from "@/lib/format";
+import { closeReasonOf } from "@/lib/lead-closed";
 import { contractAmountOf } from "@/lib/lead-fields";
 import { STAGE_LABEL, STAGE_ORDER } from "@/lib/mock-data";
 import { OWNER_OPTIONS, UNASSIGNED } from "@/lib/sales-reps";
@@ -26,11 +28,17 @@ import { cn } from "@/lib/utils";
 const PAGE = 30; // 열마다 처음 보여 줄 카드 수(리드가 수백 건이라 전부 그리지 않는다)
 const FAILED_TAG = "실패/종료";
 
-const STAGE_DOT: Record<DealStage, string> = {
+// 칸반 열: 4단계 + 종료. 종료 열에는 시트의 단계가 '실패/종료'인 고객이 모인다(종료 처리한 고객은 이 열에서 다시 살릴 수 있다).
+type ColumnId = DealStage | "closed";
+const COLUMN_LABEL: Record<ColumnId, string> = { ...STAGE_LABEL, closed: "종료" };
+const COLUMN_ORDER: ColumnId[] = [...STAGE_ORDER, "closed"];
+
+const STAGE_DOT: Record<ColumnId, string> = {
   lead: "bg-muted-foreground",
   discovery: "bg-blue-500",
   proposal: "bg-amber-500",
   won: "bg-emerald-500",
+  closed: "bg-red-400",
 };
 
 const ownerLabel = (owner: string) => owner.match(/\(([^)]+)\)/)?.[1] ?? owner.slice(0, 2);
@@ -66,6 +74,9 @@ function DealCard({
 }) {
   const amount = c.stage === "won" ? contractAmountOf(c.tags) : 0;
   const recontact = c.tags.find((t) => t.startsWith("재문의"));
+  const closed = c.tags.includes(FAILED_TAG);
+  // 종료 카드에는 종료 사유(상담 기록에 남긴 것)를 보여 준다
+  const closeReason = closed ? closeReasonOf(c.activities.find((a) => a.type === "note" && a.summary === "1차 상담 내용")?.detail) : null;
   return (
     <div
       draggable
@@ -84,9 +95,11 @@ function DealCard({
       }}
       className={cn(
         "group cursor-grab rounded-lg border-l-2 bg-card p-3 transition-colors active:cursor-grabbing",
-        c.stage === "won"
-          ? "border border-l-lime-400 bg-lime-300/20 hover:bg-lime-300/30 dark:bg-lime-400/10 dark:hover:bg-lime-400/15"
-          : "border border-l-transparent hover:bg-accent/40"
+        closed
+          ? "border border-l-red-300 bg-muted/40 opacity-80 hover:bg-muted/60"
+          : c.stage === "won"
+            ? "border border-l-lime-400 bg-lime-300/20 hover:bg-lime-300/30 dark:bg-lime-400/10 dark:hover:bg-lime-400/15"
+            : "border border-l-transparent hover:bg-accent/40"
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -105,8 +118,13 @@ function DealCard({
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{c.phone || "-"}</p>
       <p className="text-[11px] text-muted-foreground tabular-nums">{formatKst(c.createdAt)}</p>
-      {(recontact || amount > 0) && (
+      {(recontact || amount > 0 || closed) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          {closed && (
+            <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal text-red-700">
+              종료{closeReason ? ` · ${closeReason}` : ""}
+            </Badge>
+          )}
           {recontact && (
             <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal">
               {recontact}
@@ -142,7 +160,7 @@ function Column({
   onDragEnd,
   onDropCustomer,
 }: {
-  stage: DealStage;
+  stage: ColumnId;
   items: Customer[];
   limit: number;
   onMore: () => void;
@@ -151,7 +169,7 @@ function Column({
   onOpen: (id: string) => void;
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
-  onDropCustomer: (id: string, stage: DealStage) => void;
+  onDropCustomer: (id: string, stage: ColumnId) => void;
 }) {
   const [isOver, setIsOver] = React.useState(false);
   const draggingIntoOtherStage = draggingId != null && !items.some((i) => i.id === draggingId);
@@ -179,17 +197,17 @@ function Column({
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <span className={`size-2 rounded-full ${STAGE_DOT[stage]}`} />
-          {STAGE_LABEL[stage]}
+          {COLUMN_LABEL[stage]}
         </CardTitle>
         <CardAction className="flex items-center gap-1.5">
-          <Badge variant="secondary" className="font-normal" aria-label={`${STAGE_LABEL[stage]} ${items.length}건`}>
+          <Badge variant="secondary" className="font-normal" aria-label={`${COLUMN_LABEL[stage]} ${items.length}건`}>
             {items.length}
           </Badge>
         </CardAction>
       </CardHeader>
       <CardContent>
         <p className="mb-2 text-xs text-muted-foreground">
-          {stage === "won" ? `계약 금액 합계 ${formatKRW(contractTotal)}` : items.length > limit ? `최근 ${limit}건 표시 · 전체 ${items.length}건` : `${items.length}건`}
+          {stage === "won" ? `계약 금액 합계 ${formatKRW(contractTotal)}` : items.length > limit ? `최근 ${limit}건 표시 · 전체 ${items.length}건` : stage === "closed" ? `${items.length}건 · 다른 열로 옮기면 종료 해제` : `${items.length}건`}
         </p>
         <div className="min-h-16 space-y-2">
           {items.length === 0 ? (
@@ -216,39 +234,40 @@ export function SheetPipeline({ sheet }: { sheet: SheetLeads }) {
   const [blockNote, setBlockNote] = React.useState<string | null>(null);
   // 카드를 계약 열로 옮기면 바로 옮기지 않고 계약 전환 창(금액·성사 이유)을 먼저 띄운다. 확인하면 계약 전환으로 처리된다.
   const [pendingContract, setPendingContract] = React.useState<{ id: string; company: string } | null>(null);
+  // 카드를 종료 열로 옮기면 종료 처리 창(종료 사유)을 먼저 띄운다.
+  const [pendingClose, setPendingClose] = React.useState<{ id: string; company: string } | null>(null);
   const [mine, setMine] = useMyOnly();
   // '내 리드만'이 켜져 있으면 로그인한 사람의 담당으로 본다(다른 담당 칩을 누르면 꺼진다).
   const owner = mine && sheet.user ? sheet.user : ownerState;
 
-  const [limits, setLimits] = React.useState<Record<DealStage, number>>({ lead: PAGE, discovery: PAGE, proposal: PAGE, won: PAGE });
+  const [limits, setLimits] = React.useState<Record<ColumnId, number>>({ lead: PAGE, discovery: PAGE, proposal: PAGE, won: PAGE, closed: PAGE });
 
-  // 실패/종료 고객은 파이프라인에서 숨긴다(리드 인박스에서 태그로 볼 수 있다).
+  // 진행 중 고객(실패/종료 제외)은 4단계 열에, 종료한 고객은 종료 열에 보인다.
   const active = React.useMemo(() => sheet.customers.filter((c) => !c.tags.includes(FAILED_TAG)), [sheet.customers]);
-  const failedCount = sheet.customers.length - active.length;
+  const closedAll = React.useMemo(() => sheet.customers.filter((c) => c.tags.includes(FAILED_TAG)), [sheet.customers]);
 
-  const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const qd = q.replace(/\D/g, "");
-    return active.filter((c) => {
+  const matches = React.useCallback(
+    (c: Customer) => {
       if (owner !== "all" && c.owner !== owner) return false;
+      const q = query.trim().toLowerCase();
       if (!q) return true;
-      return (
-        c.company.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q) ||
-        (qd.length >= 3 && c.phone.replace(/\D/g, "").includes(qd))
-      );
-    });
-  }, [active, owner, query]);
+      const qd = q.replace(/\D/g, "");
+      return c.company.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || (qd.length >= 3 && c.phone.replace(/\D/g, "").includes(qd));
+    },
+    [owner, query]
+  );
+  const filtered = React.useMemo(() => active.filter(matches), [active, matches]);
+  const closedFiltered = React.useMemo(() => closedAll.filter(matches), [closedAll, matches]);
 
   const byStage = React.useMemo(
     () =>
-      STAGE_ORDER.map((stage) => ({
+      COLUMN_ORDER.map((stage) => ({
         stage,
-        items: filtered.filter((c) => c.stage === stage).sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : -1)),
+        items: (stage === "closed" ? closedFiltered : filtered.filter((c) => c.stage === stage)).slice().sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : -1)),
       })),
-    [filtered]
+    [filtered, closedFiltered]
   );
-  const count = (stage: DealStage) => byStage.find((b) => b.stage === stage)?.items.length ?? 0;
+  const count = (stage: ColumnId) => byStage.find((b) => b.stage === stage)?.items.length ?? 0;
   const won = byStage.find((b) => b.stage === "won")?.items ?? [];
   const contractSum = won.reduce((s, c) => s + contractAmountOf(c.tags), 0);
   const recorded = won.filter((c) => contractAmountOf(c.tags) > 0).length;
@@ -287,7 +306,6 @@ export function SheetPipeline({ sheet }: { sheet: SheetLeads }) {
         ) : sheet.savedAt ? (
           <span role="status" className="font-medium text-emerald-700">· ✓ 시트에 저장했습니다 ({formatKst(sheet.savedAt)})</span>
         ) : null}
-        {failedCount > 0 && <span>· 실패/종료 {failedCount}건은 숨김(리드 인박스에서 태그로 확인)</span>}
       </div>
 
       {sheet.notice && (
@@ -366,13 +384,37 @@ export function SheetPipeline({ sheet }: { sheet: SheetLeads }) {
             onDropCustomer={(id, target) => {
               setDraggingId(null);
               const card = sheet.customers.find((c) => c.id === id);
-              if (!card || card.stage === target) return;
+              if (!card) return;
+              const isClosed = card.tags.includes(FAILED_TAG);
+              const from: ColumnId = isClosed ? "closed" : card.stage;
+              if (from === target) return;
               // 계약 금액이 적혀 있으면 단계 칸을 비워도(리드로 되돌려도) 계속 계약으로 읽힌다. 시트의 금액을 지우는 건 여기서 하지 않는다.
               if (target === "lead" && contractAmountOf(card.tags) > 0) {
                 setBlockNote(`${card.company}은(는) 시트에 계약 금액이 적혀 있어 리드로 되돌릴 수 없습니다. 되돌리려면 시트의 '계약 금액'을 먼저 비워 주세요.`);
                 return;
               }
               setBlockNote(null);
+              // 종료 열로: 종료 처리 창에서 사유를 고른다. 계약된 고객은 종료하지 않는다.
+              if (target === "closed") {
+                if (card.stage === "won") {
+                  setBlockNote(`${card.company}은(는) 계약된 고객이라 종료할 수 없습니다.`);
+                  return;
+                }
+                setPendingClose({ id, company: card.company });
+                return;
+              }
+              // 종료 열에서 다른 열로: 종료를 해제하고(시트 '단계' 비움) 그 열의 단계로 옮긴다. 계약 열은 종료를 해제한 뒤 계약 전환(금액·성사 이유)을 거치게 한다.
+              if (isClosed) {
+                if (target === "won") {
+                  setBlockNote(`${card.company}은(는) 종료된 고객입니다. 먼저 리드·상담·제안 열로 옮겨 종료를 해제한 뒤 계약으로 옮겨 주세요.`);
+                  return;
+                }
+                void (async () => {
+                  await sheet.reopenLeads([id]);
+                  if (target !== "lead") await sheet.moveStage(id, target);
+                })();
+                return;
+              }
               if (target === "won") {
                 setPendingContract({ id, company: card.company });
                 return;
@@ -382,6 +424,16 @@ export function SheetPipeline({ sheet }: { sheet: SheetLeads }) {
           />
         ))}
       </div>
+
+      <CloseDialog
+        company={pendingClose?.company ?? ""}
+        open={pendingClose !== null}
+        onOpenChange={(o) => !o && setPendingClose(null)}
+        onConfirm={(reason) => {
+          if (pendingClose) void sheet.closeLeads([pendingClose.id], reason);
+          setPendingClose(null);
+        }}
+      />
 
       <ContractDialog
         company={pendingContract?.company ?? ""}
@@ -403,6 +455,7 @@ export function SheetPipeline({ sheet }: { sheet: SheetLeads }) {
         raw={detailId ? sheet.meta[detailId]?.raw : undefined}
         user={sheet.user}
         onRecord={sheet.record}
+        onAssign={(id, owner) => sheet.assign([id], owner)}
         onClose={() => setDetailId(null)}
       />
     </div>

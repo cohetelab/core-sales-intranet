@@ -78,6 +78,13 @@ export function LeadRecordForm({
   const consultLen = (changes.consult ?? cleanCell(base.consult)).length;
   const consultBad = consultLen > CONSULT_LIMIT;
 
+  // 아직 손대지 않은 폼은 시트가 바뀌면 조용히 새 값으로 따라간다(제안서 저장처럼 인트라넷이 같은 칸을 직접 바꿔도 '시트에서 바뀌었습니다' 안내가 뜨지 않게).
+  // 쓰던 내용이 있으면 그대로 두고 기존처럼 안내만 한다.
+  React.useEffect(() => {
+    if (stale && !hasChanges && !saving) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, hasChanges, saving]);
+
   async function save() {
     if (!hasChanges || probabilityBad || contractBad || consultBad) return;
     await submit(changes);
