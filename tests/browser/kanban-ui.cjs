@@ -39,6 +39,7 @@ const ok = (name, cond, extra = "") => { console.log(`${cond ? "✓" : "✗"} ${
       ok(`${tag} 끝으로 가면 '계약' 열이 화면 안에 보임`, lb && lb.x >= 0 && lb.x + lb.width <= w + 2, JSON.stringify(lb));
       // 마우스 휠(가로)로도 움직임
       await board.evaluate((el) => { el.scrollLeft = 0; });
+      await board.scrollIntoViewIfNeeded(); // 담당 필터 칩이 늘어 좁은 화면에서 보드가 아래로 밀릴 수 있다
       const box = await board.boundingBox();
       await p.mouse.move(box.x + 40, box.y + 40);
       await p.mouse.wheel(400, 0);

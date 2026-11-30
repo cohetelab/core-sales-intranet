@@ -31,15 +31,15 @@ const OWNER = 10; // 담당자 열(0부터)
   ok("자동 배분 버튼이 같은 건수를 보여 줌", (await p.getByRole("button", { name: new RegExp(`미배정 ${former}건 자동 배분`) }).count()) === 1);
 
   // 이 칩에서 자동 배분하면 퇴사자 리드만 Ian/Connor에게 나뉜다
-  const before = (await admin("dump")).rows.filter((r) => /Luna|Leo|Kevin/.test(r[OWNER])).length;
+  const before = (await admin("dump")).rows.filter((r) => /Luna|Leo|문상협/.test(r[OWNER])).length;
   await p.getByRole("button", { name: new RegExp(`미배정 ${former}건 자동 배분`) }).click();
   await p.getByRole("button", { name: "배분하기" }).click();
   ok("배분 후 이전 담당 칩이 사라짐", await until(async () => (await chipN("이전 담당\\(퇴사자\\)")) === null || (await chipN("이전 담당\\(퇴사자\\)")) === 0));
   let d = await admin("dump");
-  await until(async () => { d = await admin("dump"); return d.rows.filter((r) => /Luna|Leo|Kevin/.test(r[OWNER])).length === 0; }, 30000);
-  const after = d.rows.filter((r) => /Luna|Leo|Kevin/.test(r[OWNER])).length;
-  ok("시트: 퇴사자 이름이 담당자 칸에서 Ian/Connor로 바뀜", after < before && after === 0, `${before} → ${after}`);
-  const logs = d.log.filter((l) => /Luna|Leo|Kevin/.test(l[5]) && /Ian|Connor/.test(l[6]));
+  await until(async () => { d = await admin("dump"); return d.rows.filter((r) => /Luna|Leo|문상협/.test(r[OWNER])).length === 0; }, 30000);
+  const after = d.rows.filter((r) => /Luna|Leo|문상협/.test(r[OWNER])).length;
+  ok("시트: 퇴사자 이름이 담당자 칸에서 현재 영업(Ian·Connor·Kevin·Jay)으로 바뀜", after < before && after === 0, `${before} → ${after}`);
+  const logs = d.log.filter((l) => /Luna|Leo|문상협/.test(l[5]) && /Ian|Connor/.test(l[6]));
   ok("기록 탭에 '이전 값: 퇴사자 → 새 값: Ian/Connor'가 남음(되돌릴 근거)", logs.length > 0, String(logs.length));
   ok("미배정 건수가 이전 담당만큼 줄어듦", await until(async () => (await chipN("^미배정")) === unassigned - former), `${await chipN("^미배정")} vs ${unassigned - former}`);
 

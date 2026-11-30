@@ -1,5 +1,5 @@
 import { parseCsv } from "./csv";
-import { SALES_REPS, UNASSIGNED } from "./sales-reps";
+import { FORMER_REPS, SALES_REPS, UNASSIGNED } from "./sales-reps";
 import type { FieldKey } from "./lead-fields";
 import type { Activity, Customer, DealStage } from "./types";
 
@@ -204,6 +204,8 @@ function mapChannel(v: string): LeadChannel {
 function mapOwner(v: string): { owner: string | null; original?: string } {
   const t = v.toLowerCase();
   if (!t) return { owner: null };
+  // 퇴사자 이름이 그대로 들어 있으면 같은 영문 이름의 현재 팀원과 섞이지 않게 이전 담당으로 둔다.
+  if (FORMER_REPS.some((f) => t.includes(f.toLowerCase()))) return { owner: null, original: v };
   // 영업 담당자의 영문 이름("이익재(Ian)"의 Ian)이 단어로 들어 있을 때만 같은 사람으로 본다.
   const hit = SALES_REPS.find((r) => {
     const en = r.toLowerCase().replace(/^.*\(/, "").replace(/\)$/, "");

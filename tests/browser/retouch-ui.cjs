@@ -118,8 +118,8 @@ const C = { stage: 4, owner: 10, prob: 11, retouch: 13, consult: 14, next: 15 };
   ok("균등 배분 후 풀에서 빠짐", await until(async () => (await names()).length === 0));
   const d2 = await dump();
   const owners = ["균등1", "균등2", "보존종료"].map((nm) => rowOf(d2, nm)[C.owner]);
-  ok("시트: 3명 모두 등록된 영업에게 배정", owners.every((o) => o === "이익재(Ian)" || o === "김세현(Connor)"), owners.join());
-  ok("시트: 영업 부하가 적은 쪽(Connor)부터 채움 — 균등1은 Connor", rowOf(d2, "균등1")[C.owner] === "김세현(Connor)", owners.join());
+  ok("시트: 3명 모두 등록된 영업(Ian·Connor·Kevin·Jay)에게 배정", owners.every((o) => ["이익재(Ian)", "김세현(Connor)", "Kevin", "Jay"].includes(o)), owners.join());
+  ok("시트: 부하가 적은 영업부터 한 명씩 채움 — 3명이 서로 다른 3명에게 가고, 이미 4건을 맡은 Ian은 제외", new Set(owners).size === 3 && !owners.includes("이익재(Ian)"), owners.join());
   ok("시트: 종료 해제를 끄면 종료 상태 그대로(단계 유지 · 단계 줄 없음) + 리터치 줄은 남음", rowOf(d2, "보존종료")[C.stage] === "실패/종료" && !/\(단계\)/.test(rowOf(d2, "보존종료")[C.consult]) && /리터치 풀 배정 → (Ian|Connor)$/.test(last(rowOf(d2, "보존종료"))), rowOf(d2, "보존종료")[C.consult]);
 
   // 6) 돌아가기
