@@ -16,7 +16,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { formatDateTime, formatKRW, formatKst } from "@/lib/format";
 import { closeReasonOf } from "@/lib/lead-closed";
-import { contractAmountOf } from "@/lib/lead-fields";
+import { contractAmountOf, sheetStageOf, STAGE_SHEET_VALUE } from "@/lib/lead-fields";
 import { STAGE_LABEL, STAGE_ORDER } from "@/lib/mock-data";
 import { OWNER_OPTIONS, UNASSIGNED } from "@/lib/sales-reps";
 import type { Customer, DealStage } from "@/lib/types";
@@ -72,7 +72,10 @@ function DealCard({
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
 }) {
-  const amount = c.stage === "won" ? contractAmountOf(c.tags) : 0;
+  const amount = contractAmountOf(c.tags);
+  // 시트 '단계' 칸의 세부 값(제안서 전달·부재중 등)은 열 이름과 다를 때만 카드에 따로 보여 준다.
+  const sub = sheetStageOf(c.tags);
+  const subLabel = !c.tags.includes(FAILED_TAG) && sub && sub !== STAGE_SHEET_VALUE[c.stage] ? sub : null;
   const recontact = c.tags.find((t) => t.startsWith("재문의"));
   const closed = c.tags.includes(FAILED_TAG);
   // 종료 카드에는 종료 사유(상담 기록에 남긴 것)를 보여 준다
@@ -118,11 +121,16 @@ function DealCard({
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{c.phone || "-"}</p>
       <p className="text-[11px] text-muted-foreground tabular-nums">{formatKst(c.createdAt)}</p>
-      {(recontact || amount > 0 || closed) && (
+      {(recontact || amount > 0 || closed || subLabel) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {closed && (
             <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal text-red-700">
               종료{closeReason ? ` · ${closeReason}` : ""}
+            </Badge>
+          )}
+          {subLabel && (
+            <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-normal" aria-label={`시트 단계 ${subLabel}`}>
+              {subLabel}
             </Badge>
           )}
           {recontact && (
@@ -456,6 +464,7 @@ export function SheetPipeline({ sheet }: { sheet: SheetLeads }) {
         user={sheet.user}
         onRecord={sheet.record}
         onAssign={(id, owner) => sheet.assign([id], owner)}
+        onSheetStage={(id, value) => sheet.setSheetStage(id, value)}
         onClose={() => setDetailId(null)}
       />
     </div>

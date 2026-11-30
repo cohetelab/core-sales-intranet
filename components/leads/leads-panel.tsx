@@ -443,6 +443,7 @@ export function LeadsPanel() {
           user={sheet.user}
           onRecord={sheet.record}
           onAssign={(id, owner) => assignOwner([id], owner)}
+          onSheetStage={(id, value) => sheet.setSheetStage(id, value)}
           onClose={() => setDetailId(null)}
         />
       </div>
@@ -987,6 +988,7 @@ export function LeadsPanel() {
           user={sheet.user}
           onRecord={sheet.record}
           onAssign={(id, owner) => assignOwner([id], owner)}
+          onSheetStage={(id, value) => sheet.setSheetStage(id, value)}
           onClose={() => setDetailId(null)}
         />
       )}

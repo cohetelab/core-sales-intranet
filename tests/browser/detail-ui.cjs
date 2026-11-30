@@ -4,13 +4,16 @@ const BASE = "http://localhost:3010", FAKE = "http://127.0.0.1:4020";
 let fail = 0;
 const ok = (name, cond, extra = "") => { console.log(`${cond ? "✓" : "✗"} ${name}${extra ? "  " + extra : ""}`); if (!cond) fail++; };
 const admin = (op, body = {}) => fetch(`${FAKE}/admin/${op}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
-const C = { stage: 4, owner: 10, consult: 14 };
+const C = { stage: 4, owner: 10, consult: 14, contract: 16 };
 const NL = String.fromCharCode(10);
 
 (async () => {
   await admin("append", { cells: { 0: "2026-11-01 09:00", 1: "상세A", 2: "010-8200-0001", 5: "영상 제작", 6: "홈페이지" } });
   await admin("append", { cells: { 0: "2026-11-01 09:00", 1: "상세B", 2: "010-8200-0002", 5: "영상 제작", 6: "홈페이지", [C.owner]: "이익재(Ian)", [C.consult]: "[11.02 10:00 Ian] (전화) 통화" } });
   await admin("append", { cells: { 0: "2026-11-01 09:00", 1: "상세C", 2: "010-8200-0003", 5: "영상 제작", 6: "홈페이지", [C.consult]: "[11.02 10:00 Ian] (제안서) javascript:alert(1)" + NL + "[11.02 10:01 Ian] (제안서) 정상 | https://example.com/ok" } });
+
+  await admin("append", { cells: { 0: "2026-11-01 09:00", 1: "단계D", 2: "010-8200-0004", 5: "영상 제작", 6: "홈페이지", [C.stage]: "제안서 전달" } });
+  await admin("append", { cells: { 0: "2026-11-01 09:00", 1: "단계E", 2: "010-8200-0005", 5: "영상 제작", 6: "META", [C.stage]: "부재중" } });
 
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1500, height: 1500 } });
@@ -119,6 +122,43 @@ const NL = String.fromCharCode(10);
   // 손으로 고친 깨진 줄
   await open("상세C");
   ok("시트에 손으로 적은 깨진 줄(javascript:)은 무시하고 정상 링크만 보임", (await prop().getByRole("list", { name: "제안서 목록" }).getByRole("listitem").count()) === 1 && (await prop().getByRole("link", { name: "제안서 열기: 정상" }).getAttribute("href")) === "https://example.com/ok");
+
+  // 7) 시트 단계 세부 값: 칸반 열로 묶이더라도 시트의 값 그대로 보이고 고를 수 있음
+  const stageSel = () => dlg().getByRole("combobox", { name: "시트 단계 선택" });
+  await p.keyboard.press("Escape");
+  await p.goto(`${BASE}/pipeline`, { waitUntil: "networkidle" });
+  await p.waitForSelector("text=시트가 원본입니다");
+  await p.getByLabel("딜 검색").fill("단계D"); await p.waitForTimeout(300);
+  await p.getByRole("button", { name: "단계D 카드" }).click();
+  await p.waitForSelector('[aria-label="시트 단계 선택"]');
+  ok("시트에 '제안서 전달'인 고객은 선택에 그대로 보임(제안 열로 뭉개지지 않음)", (await stageSel().innerText()).includes("제안서 전달"));
+  await stageSel().click();
+  const sopts = (await p.getByRole("option").allInnerTexts()).map((t) => t.trim());
+  ok("선택지: 시트 단계 값 그대로(성사는 계약 열 안내로 잠김)", sopts.join() === "리드,부재중,연락됨,딜 (제안중),제안서 전달,견적서 전달,계약서 전달,성사 (계약 열로 옮겨 입력)", sopts.join());
+  ok("성사 항목은 선택할 수 없음", await p.getByRole("option", { name: /^성사/ }).isDisabled());
+  await p.getByRole("option", { name: "견적서 전달" }).click();
+  ok("고르면 시트 단계 칸이 '견적서 전달'로 바뀜", await until(async () => (await rowOf("단계D"))[C.stage] === "견적서 전달"), (await rowOf("단계D"))[C.stage]);
+  ok("상담 기록에 '(단계) 제안서 전달 → 견적서 전달' 줄이 남음", await until(async () => (await lines("단계D")).some((x) => /\(단계\) 제안서 전달 → 견적서 전달$/.test(x))));
+  ok("같은 제안 열이라 단계 선택이 '견적서 전달'로 유지", await until(async () => (await stageSel().innerText()).includes("견적서 전달")));
+  // 제안 단계에서도 계약 금액 입력 가능(시트의 계약 금액 칸)
+  ok("제안 단계에서도 계약 금액 입력칸이 있음", (await dlg().getByLabel("계약 금액(원)").count()) === 1);
+  await dlg().getByLabel("계약 금액(원)").fill("3300000");
+  await dlg().getByRole("button", { name: "시트에 저장" }).click();
+  ok("시트 '계약 금액' 칸에 ₩3,300,000", await until(async () => (await rowOf("단계D"))[C.contract] === "₩3,300,000"), (await rowOf("단계D"))[C.contract]);
+  ok("금액을 넣어도 단계는 '견적서 전달' 그대로(계약으로 바뀌지 않음)", (await rowOf("단계D"))[C.stage] === "견적서 전달");
+  await p.keyboard.press("Escape");
+  await p.goto(`${BASE}/pipeline`, { waitUntil: "networkidle" });
+  await p.waitForSelector("text=시트가 원본입니다");
+  const colOf = (s) => p.locator(`[data-stage="${s}"]`);
+  await p.getByLabel("딜 검색").fill("단계D"); await p.waitForTimeout(300);
+  const cardD = colOf("proposal").getByRole("button", { name: "단계D 카드" });
+  ok("칸반: 제안 열에 카드가 있고 '견적서 전달' 표시 + 금액 표시", (await cardD.count()) === 1 && (await cardD.getByLabel("시트 단계 견적서 전달").count()) === 1 && (await cardD.innerText()).includes("330만원"), (await cardD.innerText().catch(() => "")).replace(NL, " "));
+  await p.getByLabel("딜 검색").fill("단계E"); await p.waitForTimeout(300);
+  const cardE = colOf("lead").getByRole("button", { name: "단계E 카드" });
+  ok("칸반: '부재중'은 리드 열에 있고 '부재중' 표시", (await cardE.count()) === 1 && (await cardE.getByLabel("시트 단계 부재중").count()) === 1);
+  await p.getByLabel("딜 검색").fill("단계D"); await p.waitForTimeout(300);
+  await cardD.dragTo(colOf("discovery"), { targetPosition: { x: 120, y: 200 } });
+  ok("다른 열(상담)로 옮기면 시트 단계가 '연락됨'으로 바뀜", await until(async () => (await rowOf("단계D"))[C.stage] === "연락됨"));
 
   ok("스크립트 실행·페이지 오류 없음", dialogs === 0 && errs.length === 0, `dialogs=${dialogs} ${errs.join(" | ")}`);
   await b.close();

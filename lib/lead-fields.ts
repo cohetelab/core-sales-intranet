@@ -5,6 +5,40 @@ import type { DealStage } from "./types";
 // 이 목록에 있는 값만 쓸 수 있다. 읽는 규칙은 lead-sheet.ts 의 stageFromSheet.
 export const STAGE_SHEET_VALUE: Record<DealStage, string> = { lead: "리드", discovery: "연락됨", proposal: "딜 (제안중)", won: "성사" };
 
+// 시트 '단계' 칸의 세부 단계(앞선 순서). 칸반은 4열(리드·상담·제안·계약)로 묶어 보여 주되, 시트 값은 그대로 보존·표시·수정한다.
+// 성사는 계약 금액·성사 이유를 받는 계약 전환 흐름으로만 쓴다(선택지에서 뺀다).
+export const SHEET_STAGE_FLOW = ["리드", "부재중", "연락됨", "딜 (제안중)", "제안서 전달", "견적서 전달", "계약서 전달", "성사"] as const;
+export const SHEET_STAGE_EDITABLE = SHEET_STAGE_FLOW.filter((s) => s !== "성사");
+export const SHEET_STAGE_TAG = "시트단계 ";
+// 시트 값 → 칸반 열
+export const SHEET_STAGE_COLUMN: Record<string, DealStage> = {
+  리드: "lead",
+  부재중: "lead",
+  연락됨: "discovery",
+  "딜 (제안중)": "proposal",
+  "제안서 전달": "proposal",
+  "견적서 전달": "proposal",
+  "계약서 전달": "proposal",
+  성사: "won",
+};
+// 같은 고객의 여러 행 중 더 앞선 단계를 고른다.
+export function furthestSheetStage(values: string[]): string | undefined {
+  let best: string | undefined;
+  let rank = -1;
+  const squash = (s: string) => s.replace(/\s+/g, "");
+  for (const v of values) {
+    const r = SHEET_STAGE_FLOW.findIndex((s) => squash(s) === squash(v));
+    if (r > rank) {
+      rank = r;
+      best = SHEET_STAGE_FLOW[r];
+    }
+  }
+  return best;
+}
+export function sheetStageOf(tags: string[]): string | undefined {
+  return tags.find((t) => t.startsWith(SHEET_STAGE_TAG))?.slice(SHEET_STAGE_TAG.length);
+}
+
 // 고객 태그("계약금액 ₩2,090,000")에서 계약 금액 숫자를 읽는다. 없으면 0.
 export function contractAmountOf(tags: string[]) {
   const tag = tags.find((t) => t.startsWith("계약금액 "));

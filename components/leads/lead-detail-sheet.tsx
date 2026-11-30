@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatKst } from "@/lib/format";
-import type { FieldKey } from "@/lib/lead-fields";
+import { SHEET_STAGE_FLOW, sheetStageOf, STAGE_SHEET_VALUE, type FieldKey } from "@/lib/lead-fields";
 import { OWNER_OPTIONS } from "@/lib/sales-reps";
 import type { Customer } from "@/lib/types";
 
@@ -23,6 +23,7 @@ export function LeadDetailSheet({
   user,
   onRecord,
   onAssign,
+  onSheetStage,
   onClose,
 }: {
   customer: Customer | null;
@@ -34,6 +35,8 @@ export function LeadDetailSheet({
   onRecord: (id: string, changes: Partial<Record<FieldKey, string>>, base: Partial<Record<FieldKey, string>>) => Promise<RecordResult>;
   // 담당 영업을 바꾼다(시트의 담당자 칸). 주면 상세 맨 위에 담당자 선택이 보인다.
   onAssign?: (id: string, owner: string) => void | Promise<unknown>;
+  // 시트 '단계' 칸의 세부 값(제안서 전달·견적서 전달·계약서 전달·부재중 등)을 그대로 바꾼다. 주면 담당자 아래에 단계 선택이 보인다(종료 고객 제외).
+  onSheetStage?: (id: string, value: string) => void | Promise<unknown>;
   onClose: () => void;
 }) {
   // 서버가 준 주소라도 구글 시트 주소일 때만 링크로 보여준다.
@@ -72,6 +75,25 @@ export function LeadDetailSheet({
                     </dd>
                   </>
                 )}
+                {onSheetStage && !customer.tags.includes("실패/종료") && (
+                  <>
+                    <dt className="text-muted-foreground">단계</dt>
+                    <dd>
+                      <Select value={sheetStageOf(customer.tags) ?? STAGE_SHEET_VALUE[customer.stage]} onValueChange={(v) => void onSheetStage(customer.id, v)}>
+                        <SelectTrigger className="h-8 w-48 text-xs" aria-label="시트 단계 선택">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SHEET_STAGE_FLOW.map((o) => (
+                            <SelectItem key={o} value={o} disabled={o === "성사"}>
+                              {o === "성사" ? "성사 (계약 열로 옮겨 입력)" : o}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">연락처</dt>
                 <dd>{customer.phone ? <a href={`tel:${customer.phone}`} className="hover:underline">{customer.phone}</a> : "-"}</dd>
                 <dt className="text-muted-foreground">이메일</dt>
@@ -101,7 +123,7 @@ export function LeadDetailSheet({
                   key={customer.id}
                   raw={raw}
                   user={user}
-                  showContract={customer.stage === "won"}
+                  showContract={customer.stage === "won" || customer.stage === "proposal"}
                   onSave={(changes, base) => onRecord(customer.id, changes, base)}
                 />
               )}

@@ -177,6 +177,9 @@ export const setContract = (ids: string[], user: string, reason: WinReason | nul
 // 파이프라인에서 카드를 옮길 때: 그 고객의 모든 문의 행의 '단계' 칸을 단계에 맞는 글자로 바꾼다(리드는 비움).
 export const setStage = (ids: string[], stage: DealStage, user: string) => writeColumn(ids, "단계", STAGE_SHEET_VALUE[stage], user);
 
+// 시트 '단계' 칸의 세부 값(제안서 전달 등)을 그대로 쓴다. 허용 값 검사는 호출하는 쪽(route)에서 한다.
+export const setSheetStage = (ids: string[], value: string, user: string) => writeColumn(ids, "단계", value, user);
+
 const CLOSED = "실패/종료";
 
 // 쓰기 업데이트를 묶음(CHUNK)으로 나눠 보내고, 고객별 결과로 모은다. note 업데이트(종료 사유 기록)가 실패해도 종료 자체는 성공으로 둔다.

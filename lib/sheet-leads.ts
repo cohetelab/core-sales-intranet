@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { FIELD_LABEL, type FieldKey } from "@/lib/lead-fields";
+import { FIELD_LABEL, SHEET_STAGE_COLUMN, SHEET_STAGE_TAG, STAGE_SHEET_VALUE, type FieldKey } from "@/lib/lead-fields";
 import type { CloseReason } from "@/lib/lead-cleanup";
 import type { MissingColumn } from "@/lib/lead-sheet";
 import { UNASSIGNED } from "@/lib/sales-reps";
@@ -341,7 +341,21 @@ export function useSheetLeadsState(active: boolean) {
   // 파이프라인에서 카드를 다른 단계로 옮긴다. 시트의 '단계' 칸(그 고객의 모든 문의 행)에 기록된다.
   const moveStage = React.useCallback(
     async (id: string, stage: DealStage) => {
-      await write("/api/leads/stage", { id, stage }, [id], (c) => ({ ...c, stage }));
+      await write("/api/leads/stage", { id, stage }, [id], (c) => ({ ...c, stage, tags: [...c.tags.filter((t) => !t.startsWith(SHEET_STAGE_TAG)), `${SHEET_STAGE_TAG}${STAGE_SHEET_VALUE[stage]}`] }));
+    },
+    [write]
+  );
+
+  // 상세 창에서 시트 '단계' 칸의 세부 값(제안서 전달·견적서 전달·계약서 전달·부재중 등)을 그대로 고른다. 칸반 열은 그 값이 속한 열로 바뀐다.
+  const setSheetStage = React.useCallback(
+    async (id: string, value: string) => {
+      const column = SHEET_STAGE_COLUMN[value];
+      if (!column) return;
+      await write("/api/leads/stage", { id, sheetStage: value }, [id], (c) => ({
+        ...c,
+        stage: column,
+        tags: [...c.tags.filter((t) => !t.startsWith(SHEET_STAGE_TAG)), `${SHEET_STAGE_TAG}${value}`],
+      }));
     },
     [write]
   );
@@ -384,6 +398,6 @@ export function useSheetLeadsState(active: boolean) {
   return {
     status, user, customers, meta, missing, sheetUrl, gid, fetchedAt, refreshing, notice, csvMode, setCsvMode, savingIds, savedAt, bulk,
     dismissNotice: () => setNotice(null),
-    refresh, login, logout, assign, convert, moveStage, record, closeLeads, reopenLeads, retouch,
+    refresh, login, logout, assign, convert, moveStage, setSheetStage, record, closeLeads, reopenLeads, retouch,
   };
 }

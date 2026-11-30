@@ -1,6 +1,6 @@
 import { parseCsv } from "./csv";
 import { FORMER_REPS, SALES_REPS, UNASSIGNED } from "./sales-reps";
-import type { FieldKey } from "./lead-fields";
+import { furthestSheetStage, SHEET_STAGE_TAG, type FieldKey } from "./lead-fields";
 import type { Activity, Customer, DealStage } from "./types";
 
 // 홈페이지·메타 문의가 쌓이는 구글 시트(CSV)를 리드로 바꾼다.
@@ -62,6 +62,7 @@ export type LeadRecord = {
   reopened?: boolean; // 종료한 뒤에 다시 문의가 들어와 활성으로 되돌린 고객
   memo?: string;
   stage?: DealStage; // 시트 '단계' 칸에서 읽은 값(없으면 리드)
+  sheetStage?: string; // 시트 '단계' 칸의 세부 값(같은 고객 여러 행 중 가장 앞선 것). 칸반 열로 묶이기 전의 원래 값
   rowRefs: LeadRowRef[]; // 시트에서 직접 읽었을 때만 채워진다
 };
 
@@ -339,6 +340,7 @@ export function parseInquiryRows(rows: string[][], trackRows = true): LeadParseR
     rec.contractAmount = clean(get(row, "contract")) || rec.contractAmount;
     rec.memo = clean(get(row, "memo")) || rec.memo;
     const stageText = clean(get(row, "stage"));
+    rec.sheetStage = furthestSheetStage([rec.sheetStage ?? "", stageText]) ?? rec.sheetStage;
     if (/실패|종료/.test(stageText)) {
       rec.failed = true;
       if (!rec.failedAt || when > rec.failedAt) rec.failedAt = when;
@@ -375,6 +377,7 @@ export function recordToCustomer(r: LeadRecord, nowIso = new Date().toISOString(
   if (r.originalOwner && !r.owner) tags.push(`이전 담당: ${r.originalOwner}`);
   if (r.probability) tags.push(`가능성 ${r.probability}`);
   if (r.contractAmount) tags.push(`계약금액 ${r.contractAmount}`);
+  if (r.sheetStage) tags.push(`${SHEET_STAGE_TAG}${r.sheetStage}`);
   if (r.failed) tags.push("실패/종료");
   if (r.reopened) tags.push("종료 후 재문의");
 
@@ -421,7 +424,7 @@ export function recordToCustomer(r: LeadRecord, nowIso = new Date().toISOString(
 }
 
 // 시트에서 다시 가져올 때 쓰는 병합: 앱에서 영업이 바꾼 값(담당·단계·태그·메모)은 지키고, 새 문의 이력만 더한다.
-const DYNAMIC_TAG = /^(재문의 \d+회|가능성 |계약금액 |이전 담당: |실패\/종료$|종료 후 재문의$)/;
+const DYNAMIC_TAG = /^(재문의 \d+회|가능성 |계약금액 |시트단계 |이전 담당: |실패\/종료$|종료 후 재문의$)/;
 const PLACEHOLDER_NEXT = new Set(["첫 컨택 필요", "담당자 배정 필요"]);
 
 export function mergeImportedCustomer(existing: Customer, incoming: Customer): Customer {

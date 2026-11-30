@@ -195,6 +195,7 @@ export function SheetCustomers({ sheet }: { sheet: SheetLeads }) {
         user={sheet.user}
         onRecord={sheet.record}
         onAssign={(id, owner) => sheet.assign([id], owner)}
+        onSheetStage={(id, value) => sheet.setSheetStage(id, value)}
         onClose={() => setDetailId(null)}
       />
     </div>
