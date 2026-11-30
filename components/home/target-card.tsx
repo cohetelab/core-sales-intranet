@@ -23,7 +23,6 @@ function TargetInput({ rep, value }: { rep: string; value: number | undefined })
   const editable = admin || rep === user || sync.state === "local";
   const shown = value ? String(Math.round(value / 10_000)) : "";
   const [text, setText] = React.useState(shown);
-  React.useEffect(() => setText(shown), [shown]); // 다른 사람이 바꾼 값이 오면 따라간다
   function commit() {
     const digits = text.replace(/\D/g, "");
     const amount = digits === "" ? null : Number(digits) * 10_000;
@@ -108,7 +107,7 @@ export function TargetCard({ customers, nowMs }: { customers: Customer[]; nowMs:
               <li key={r.owner} className="space-y-1.5" aria-label={`${r.owner} 달성률`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium">{r.owner}</span>
-                  <TargetInput rep={r.owner} value={target} />
+                  <TargetInput key={`${r.owner}-${target ?? ""}`} rep={r.owner} value={target} />
                 </div>
                 <Bar pct={att.pct} reached={att.reached} />
                 <p className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
