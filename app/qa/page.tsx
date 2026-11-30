@@ -30,6 +30,15 @@ const CHECKLIST = [
 type RouteResult = { status: "ok" | "error"; code?: number; durationMs: number; message?: string };
 type QaRecord = { checked: Record<string, boolean>; note: string; updatedAt: string | null };
 const STORAGE_KEY = "core-sales-intranet-qa-v1";
+const AUTHOR_KEY = "core-sales-intranet-qa-author";
+const SUBMIT_ERRORS: Record<string, string> = {
+  name_required: "이름을 적어 주세요.",
+  empty: "보낼 내용을 적어 주세요.",
+  too_long: "내용이 너무 깁니다(2000자 이하).",
+  rate_limited: "잠시 후 다시 시도해 주세요(1분에 5건까지).",
+  not_configured: "슬랙 연결이 아직 안 되어 있습니다. 내용을 복사해 직접 전달해 주세요.",
+  slack_failed: "슬랙으로 보내지 못했습니다. 잠시 후 다시 시도해 주세요.",
+};
 
 function loadRecord(): QaRecord {
   try {
@@ -52,11 +61,14 @@ export default function QaPage() {
   const [running, setRunning] = React.useState(false);
   const [ranAt, setRanAt] = React.useState<string | null>(null);
   const [saveError, setSaveError] = React.useState(false);
+  const [author, setAuthor] = React.useState("");
+  const [submit, setSubmit] = React.useState<{ kind: "idle" | "sending" | "ok" | "error"; text?: string }>({ kind: "idle" });
 
   React.useEffect(() => {
     // localStorage is only available after the browser mounts.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecord(loadRecord());
+    setAuthor(window.localStorage.getItem(AUTHOR_KEY) ?? "");
     setHydrated(true);
   }, []);
 
@@ -99,6 +111,25 @@ export default function QaPage() {
     setResults(Object.fromEntries(entries));
     setRanAt(new Date().toISOString());
     setRunning(false);
+  }
+
+  async function submitNote() {
+    if (submit.kind === "sending") return;
+    setSubmit({ kind: "sending" });
+    try {
+      window.localStorage.setItem(AUTHOR_KEY, author);
+    } catch { /* 이름 기억은 선택 사항 */ }
+    try {
+      const done = CHECKLIST.filter(({ id }) => record.checked[id]).map(({ title }) => title).join(", ");
+      const res = await fetch("/api/leads/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: author, note: record.note, checked: done }) });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setSubmit({ kind: "ok", text: "팀 슬랙으로 전달했습니다. 감사합니다!" });
+        updateRecord({ note: "" });
+      } else setSubmit({ kind: "error", text: SUBMIT_ERRORS[data.error ?? ""] ?? "보내지 못했습니다. 다시 시도해 주세요." });
+    } catch {
+      setSubmit({ kind: "error", text: "서버에 연결하지 못했습니다." });
+    }
   }
 
   function updateRecord(patch: Partial<QaRecord>) {
@@ -169,6 +200,13 @@ export default function QaPage() {
         <div className="space-y-2">
           <label htmlFor="qa-note" className="text-sm font-medium">발견한 문제·재현 방법</label>
           <textarea id="qa-note" value={record.note} disabled={!hydrated} onChange={(event) => updateRecord({ note: event.target.value })} placeholder="어느 화면에서 무엇을 눌렀고, 어떤 결과가 나왔는지 적어주세요." className="min-h-28 w-full resize-y rounded-xl border bg-background p-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="qa-author" className="text-xs text-muted-foreground">작성자</label>
+            <input id="qa-author" value={author} maxLength={20} disabled={!hydrated} onChange={(event) => setAuthor(event.target.value)} placeholder="이름" className="h-8 w-32 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <Button size="sm" onClick={() => void submitNote()} disabled={!hydrated || !record.note.trim() || submit.kind === "sending"}>{submit.kind === "sending" ? "보내는 중…" : "제출"}</Button>
+            {submit.kind === "ok" && <span role="status" className="text-xs text-emerald-700 dark:text-emerald-400">{submit.text}</span>}
+            {submit.kind === "error" && <span role="alert" className="text-xs text-destructive">{submit.text}</span>}
+          </div>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {saveError ? <><CircleAlertIcon className="size-3.5" /> 브라우저에 저장하지 못했습니다. 내용을 복사해 보관하세요.</> : <><Clock3Icon className="size-3.5" /> {record.updatedAt ? `마지막 기록 ${new Date(record.updatedAt).toLocaleString("ko-KR")}` : "입력하면 자동 저장됩니다."}</>}
           </p>
