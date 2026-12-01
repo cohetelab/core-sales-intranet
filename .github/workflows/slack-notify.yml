@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, reopened, ready_for_review, closed]
+    types: [opened, reopened, ready_for_review, review_requested, closed]
 
 permissions:
   contents: read
@@ -35,6 +35,7 @@ jobs:
               .pull_request as $pr
               | (if .action == "closed" then (if $pr.merged then "PR 머지됨" else "PR 닫힘" end)
                  elif .action == "reopened" then "PR 다시 열림"
+                 elif .action == "review_requested" then "PR 리뷰 요청 → \((.requested_reviewer.login // .requested_team.name // "?") | esc)"
                  else "PR 열림" end) as $label
               | "*\($label)* · \($pr.user.login | esc)\n<\($pr.html_url)|#\($pr.number) \($pr.title | esc)>"
             ' "$GITHUB_EVENT_PATH")
