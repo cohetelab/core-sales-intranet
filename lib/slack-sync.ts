@@ -64,7 +64,10 @@ export function plainSlackText(text: string): string {
   return text
     .replace(/<@([A-Z0-9]+)>/g, "@$1")
     .replace(/<![a-z]+(?:\^[^>|]*)?(?:\|([^>]*))?>/g, (_m, label) => (label ? `@${label}` : ""))
-    .replace(/<(https?:\/\/[^>|]+)\|([^>]+)>/g, "$2 ($1)")
+    .replace(/<(https?:\/\/[^>|]+)\|([^>]+)>/g, (_m, url: string, label: string) => {
+      const bare = (v: string) => v.replace(/^https?:\/\//, "").replace(/\/$/, "").toLowerCase();
+      return bare(url) === bare(label) ? label : `${label} (${url})`; // 라벨이 주소 그대로면 한 번만
+    })
     .replace(/<(https?:\/\/[^>]+)>/g, "$1")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -85,9 +88,11 @@ export function memoLine(rep: string, slackTs: string, text: string): string {
 }
 
 // 같은 댓글을 두 번 붙이지 않는다(슬랙이 이벤트를 다시 보내는 경우). 줄 머리표 뒤의 본문이 이미 메모에 있으면 중복이다.
+// 슬랙 API 글에는 글머리 기호(•)·줄바꿈이 있고 손으로 옮긴 메모에는 없을 수 있어서, 글자·숫자만 남겨 비교한다.
+const core = (v: string) => v.replace(/[^\p{L}\p{N}]/gu, "");
 export function alreadyInMemo(memo: string, line: string): boolean {
-  const body = line.replace(/^\[Slack [^\]]*\]\s*/, "").trim();
-  return body.length > 0 && memo.includes(body);
+  const body = core(line.replace(/^\[Slack [^\]]*\]\s*/, ""));
+  return body.length > 0 && core(memo).includes(body);
 }
 
 // 기존 메모 뒤에 줄을 붙인다. 1000자를 넘으면 null(붙이지 않고 알림만 보낸다).

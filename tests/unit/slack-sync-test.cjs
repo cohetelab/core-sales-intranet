@@ -40,6 +40,8 @@ const T = String(Date.parse("2026-11-30T11:18:00Z") / 1000); // KST 20:18
 const line = s.memoLine("김세현(Connor)", T, "1차 상담 완료\n내용 : 회신 完");
 ok("메모 줄 형식: [Slack MM.DD 이름] 본문(KST 날짜)", line === "[Slack 11.30 Connor] 1차 상담 완료 내용 : 회신 完", line);
 ok("같은 댓글은 중복으로 판단 · 다른 댓글은 아님", s.alreadyInMemo("앞 메모\n" + line, line) === true && s.alreadyInMemo("앞 메모", line) === false);
+ok("글머리 기호·공백·줄바꿈이 달라도 같은 댓글이면 중복", s.alreadyInMemo("[Slack 11.30 Connor] 1차 상담 완료 내용 : 이메일 회신 完", s.memoLine("김세현(Connor)", T, "1차 상담 완료\n내용 :\n• 이메일 회신 完")) === true);
+ok("링크 라벨이 주소 그대로면 한 번만 · 다르면 라벨(주소)", s.plainSlackText("<http://nvalliance.kr|nvalliance.kr>") === "nvalliance.kr" && s.plainSlackText("<https://a.com/x|자료>") === "자료 (https://a.com/x)");
 ok("기존 메모 뒤에 줄바꿈으로 이어 붙임 · 비어 있으면 그대로", s.appendMemo("앞 메모", line) === "앞 메모\n" + line && s.appendMemo("", line) === line);
 ok("1000자를 넘으면 붙이지 않음(null)", s.appendMemo("가".repeat(990), line) === null && s.appendMemo("가".repeat(900), "나".repeat(90)) !== null);
 
