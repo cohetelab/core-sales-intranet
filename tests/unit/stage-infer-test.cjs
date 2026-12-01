@@ -47,6 +47,12 @@ ok("단계가 계약이면 계약(금액 없어도)", by["계약단계"].stage =
   const back = Object.entries(STAGE_SHEET_VALUE).every(([stage, v]) => { const x = parseInquirySheet([H, row("왕복", "010-3333-9999", v, "")].join(String.fromCharCode(10))).records[0]; return recordToCustomer(x, "2026-11-10T00:00:00.000Z").stage === stage; });
   ok("앱이 쓴 값을 다시 읽으면 같은 단계(리드·상담·제안·계약 왕복)", back);
   ok("옛 표기(상담·제안·계약)도 계속 읽음", ["상담:discovery", "제안:proposal", "계약:won"].every((p) => { const [t, w] = p.split(":"); const x = parseInquirySheet([H, row("옛", "010-3333-8888", t, "")].join(String.fromCharCode(10))).records[0]; return recordToCustomer(x, "2026-11-10T00:00:00.000Z").stage === w; }));
+  const { stageValueForAllowed, stageValueForSheet } = load("lead-fields");
+  const simple = ["리드", "상담", "제안", "계약", "종료"];
+  ok("간결한 시트 값으로 단계 변환", [
+    ["연락됨", "상담"], ["딜 (제안중)", "제안"], ["제안서 전달", "제안"], ["성사", "계약"], ["실패/종료", "종료"],
+  ].every(([from, to]) => stageValueForAllowed(from, simple) === to && stageValueForSheet(from, ["상담"]) === to));
+  ok("기존 시트 드롭다운 값은 보존", stageValueForAllowed("연락됨", sheetList) === "연락됨" && stageValueForSheet("연락됨", ["연락됨"]) === "연락됨");
 }
 // 종료한 고객이 다시 문의하면 되살아난다
 {

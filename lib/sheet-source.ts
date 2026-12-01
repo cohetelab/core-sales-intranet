@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { CLOSE_NOTE_TYPE, reasonNote, type CloseReason } from "@/lib/lead-cleanup";
-import { CONSULT_LIMIT, FIELD_COLUMN, FIELD_KEYS, STAGE_SHEET_VALUE, stageChangeLine, typedNoteLine, type FieldKey } from "@/lib/lead-fields";
+import { CONSULT_LIMIT, FIELD_COLUMN, FIELD_KEYS, STAGE_SHEET_VALUE, stageChangeLine, stageValueForAllowed, stageValueForSheet, typedNoteLine, type FieldKey } from "@/lib/lead-fields";
 import { parseInquiryRows, recordToCustomer, type LeadRecord, type MissingColumn } from "@/lib/lead-sheet";
 import { RETOUCH_NEXT_ACTION } from "@/lib/lead-retouch";
 import { WIN_NOTE_TYPE, winReasonNote, type WinReason } from "@/lib/lead-won";
@@ -125,6 +125,7 @@ type CellUpdate = { row: number; stamp: string; phone: string; col: string; expe
 // extraLines: 단계 줄 뒤에 같은 상담 내용 칸에 함께 이어 붙일 줄(예: 성사 이유). 칸을 한 번만 쓰려고 단계 줄과 한꺼번에 붙인다.
 async function writeColumn(ids: string[], col: "담당자" | "단계", value: string, user: string, extraLines: string[] = []): Promise<WriteResult> {
   const snap = await getSnapshot({ fresh: true }); // 쓰기 직전에 시트를 새로 읽는다
+  if (col === "단계") value = stageValueForSheet(value, [...snap.records.values()].flatMap((r) => r.rowRefs.map((ref) => ref.stage)));
   const results: WriteResult = {};
   const updates: OwnedUpdate[] = [];
 
@@ -149,7 +150,8 @@ async function writeColumn(ids: string[], col: "담당자" | "단계", value: st
   }
 
   try {
-    await sendUpdates(updates, user, results);
+    await sendUpdates(updates.filter((u) => !u.note), user, results);
+    await sendUpdates(updates.filter((u) => u.note && results[u.owner]?.ok), user, results);
   } finally {
     invalidateSnapshot();
   }
@@ -188,9 +190,25 @@ async function sendUpdates(updates: (CellUpdate & { owner: string; note?: boolea
     const part = updates.slice(i, i + CHUNK);
     const data = await call({ action: "update", user, updates: part.map((u) => ({ row: u.row, stamp: u.stamp, phone: u.phone, col: u.col, expect: u.expect, value: u.value })) });
     const list = Array.isArray(data.results) ? (data.results as BridgeResult[]) : [];
+    const retry: typeof part = [];
     for (const r of list) {
       const u = part[r.index];
-      if (u && !r.ok && !u.note && results[u.owner]?.ok) results[u.owner] = { ok: false, reason: r.reason ?? "failed", detail: allowedText(r.allowed) };
+      if (!u || r.ok) continue;
+      const alternative = u.col === "단계" && r.reason === "rejected" && Array.isArray(r.allowed)
+        ? stageValueForAllowed(u.value, r.allowed.map(String)) : null;
+      if (alternative && alternative !== u.value) {
+        retry.push({ ...u, value: alternative });
+      } else if (!u.note && results[u.owner]?.ok) {
+        results[u.owner] = { ok: false, reason: r.reason ?? "failed", detail: allowedText(r.allowed) };
+      }
+    }
+    if (retry.length) {
+      const second = await call({ action: "update", user, updates: retry.map((u) => ({ row: u.row, stamp: u.stamp, phone: u.phone, col: u.col, expect: u.expect, value: u.value })) });
+      const retried = Array.isArray(second.results) ? (second.results as BridgeResult[]) : [];
+      for (const r of retried) {
+        const u = retry[r.index];
+        if (u && !r.ok && results[u.owner]?.ok) results[u.owner] = { ok: false, reason: r.reason ?? "failed", detail: allowedText(r.allowed) };
+      }
     }
   }
 }
@@ -199,6 +217,7 @@ async function sendUpdates(updates: (CellUpdate & { owner: string; note?: boolea
 // "[날짜 시각 이름] (메모) 종료 사유: 무응답" 줄을 이어서 남긴다(시트에 사유 칸이 없어서).
 export async function closeCustomers(ids: string[], reason: CloseReason | null, user: string): Promise<WriteResult> {
   const snap = await getSnapshot({ fresh: true });
+  const closedValue = stageValueForSheet(CLOSED, [...snap.records.values()].flatMap((r) => r.rowRefs.map((ref) => ref.stage)));
   const results: WriteResult = {};
   const updates: OwnedUpdate[] = [];
   const line = reason ? typedNoteLine(user, reasonNote(reason), CLOSE_NOTE_TYPE) : "";
@@ -212,18 +231,19 @@ export async function closeCustomers(ids: string[], reason: CloseReason | null, 
     results[id] = { ok: true };
     for (const ref of rec.rowRefs) {
       if (/실패|종료/.test(ref.stage)) continue; // 이미 종료로 표시된 행
-      updates.push({ owner: id, row: ref.row, stamp: ref.stamp, phone: ref.phone, col: "단계", expect: ref.stage, value: CLOSED });
+      updates.push({ owner: id, row: ref.row, stamp: ref.stamp, phone: ref.phone, col: "단계", expect: ref.stage, value: closedValue });
     }
     const latest = rec.rowRefs[rec.rowRefs.length - 1];
     if (latest) {
       // 단계 줄(이전 → 실패/종료) 다음에 사유 줄을 이어서 남긴다. 둘을 한 번에 붙여서 같은 칸에 두 번 쓰지 않는다.
-      const lines = [...(/실패|종료/.test(latest.stage) ? [] : [stageChangeLine(user, latest.stage, CLOSED)]), ...(line ? [line] : [])];
+      const lines = [...(/실패|종료/.test(latest.stage) ? [] : [stageChangeLine(user, latest.stage, closedValue)]), ...(line ? [line] : [])];
       const note = lines.length ? appendConsult(latest, lines) : null;
       if (note) updates.push({ owner: id, note: true, ...note });
     }
   }
   try {
-    await sendUpdates(updates, user, results);
+    await sendUpdates(updates.filter((u) => !u.note), user, results);
+    await sendUpdates(updates.filter((u) => u.note && results[u.owner]?.ok), user, results);
   } finally {
     invalidateSnapshot();
   }

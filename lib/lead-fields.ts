@@ -5,32 +5,57 @@ import type { DealStage } from "./types";
 // 이 목록에 있는 값만 쓸 수 있다. 읽는 규칙은 lead-sheet.ts 의 stageFromSheet.
 export const STAGE_SHEET_VALUE: Record<DealStage, string> = { lead: "리드", discovery: "연락됨", proposal: "딜 (제안중)", won: "성사" };
 
+// 운영 시트 중에는 단계 드롭다운을 리드·상담·제안·계약·종료로 단순화한 것이 있다.
+// 읽힌 값으로 그 형식을 확인하고, 쓰기 거절 응답의 허용 목록으로도 다시 확인한다.
+const SIMPLE_STAGE_VALUE: Record<string, string> = {
+  "연락됨": "상담",
+  "딜 (제안중)": "제안",
+  "제안서 전달": "제안",
+  "견적서 전달": "제안",
+  "계약서 전달": "제안",
+  "성사": "계약",
+  "실패/종료": "종료",
+  "부재중": "리드",
+};
+export function stageValueForAllowed(value: string, allowed: readonly string[]): string | null {
+  if (allowed.includes(value)) return value;
+  const simple = SIMPLE_STAGE_VALUE[value];
+  return simple && allowed.includes(simple) ? simple : null;
+}
+export function stageValueForSheet(value: string, observed: readonly string[]): string {
+  const simple = observed.some((s) => ["상담", "제안", "종료"].includes(s));
+  return simple ? (SIMPLE_STAGE_VALUE[value] ?? value) : value;
+}
+
 // 시트 '단계' 칸의 세부 단계(앞선 순서). 칸반은 4열(리드·상담·제안·계약)로 묶어 보여 주되, 시트 값은 그대로 보존·표시·수정한다.
 // 성사는 계약 금액·성사 이유를 받는 계약 전환 흐름으로만 쓴다(선택지에서 뺀다).
-export const SHEET_STAGE_FLOW = ["리드", "부재중", "연락됨", "딜 (제안중)", "제안서 전달", "견적서 전달", "계약서 전달", "성사"] as const;
-export const SHEET_STAGE_EDITABLE = SHEET_STAGE_FLOW.filter((s) => s !== "성사");
+export const SHEET_STAGE_FLOW = ["리드", "부재중", "연락됨", "상담", "딜 (제안중)", "제안", "제안서 전달", "견적서 전달", "계약서 전달", "성사", "계약"] as const;
+export const SHEET_STAGE_EDITABLE = SHEET_STAGE_FLOW.filter((s) => s !== "성사" && s !== "계약");
 export const SHEET_STAGE_TAG = "시트단계 ";
 // 시트 값 → 칸반 열
 export const SHEET_STAGE_COLUMN: Record<string, DealStage> = {
   리드: "lead",
   부재중: "lead",
   연락됨: "discovery",
+  상담: "discovery",
   "딜 (제안중)": "proposal",
+  제안: "proposal",
   "제안서 전달": "proposal",
   "견적서 전달": "proposal",
   "계약서 전달": "proposal",
   성사: "won",
+  계약: "won",
 };
 // 같은 고객의 여러 행 중 더 앞선 단계를 고른다.
 export function furthestSheetStage(values: string[]): string | undefined {
   let best: string | undefined;
   let rank = -1;
-  const squash = (s: string) => s.replace(/\s+/g, "");
+  const ranks: Record<string, number> = { 리드: 0, 부재중: 1, 연락됨: 2, 상담: 2, "딜(제안중)": 3, 제안: 3, "제안서전달": 4, "견적서전달": 5, "계약서전달": 6, 성사: 7, 계약: 7 };
   for (const v of values) {
-    const r = SHEET_STAGE_FLOW.findIndex((s) => squash(s) === squash(v));
+    const r = ranks[v.replace(/\s+/g, "")] ?? -1;
     if (r > rank) {
       rank = r;
-      best = SHEET_STAGE_FLOW[r];
+      best = v;
     }
   }
   return best;

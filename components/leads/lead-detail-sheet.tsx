@@ -85,8 +85,8 @@ export function LeadDetailSheet({
                         </SelectTrigger>
                         <SelectContent>
                           {SHEET_STAGE_FLOW.map((o) => (
-                            <SelectItem key={o} value={o} disabled={o === "성사"}>
-                              {o === "성사" ? "성사 (계약 열로 옮겨 입력)" : o}
+                            <SelectItem key={o} value={o} disabled={o === "성사" || o === "계약"}>
+                              {o === "성사" || o === "계약" ? `${o} (계약 열로 옮겨 입력)` : o}
                             </SelectItem>
                           ))}
                         </SelectContent>

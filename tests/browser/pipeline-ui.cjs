@@ -146,6 +146,21 @@ const C = { stage: 4, consult: 14, contract: 16 };
   ok("종료 고객을 계약 열로 옮기면 막고 안내", await until(async () => (await p.getByRole("alert").filter({ hasText: "먼저 리드·상담·제안 열로 옮겨" }).count()) === 1) && (await cdlg.count()) === 0);
   ok("시트는 그대로(종료 고객은 여전히 실패/종료)", (await rowsOf("가짜실패고객")).every((r) => r[C.stage] === "실패/종료"));
 
+  // 운영 시트의 간결한 드롭다운(리드·상담·제안·계약·종료)에서도 이동과 저장이 된다.
+  await admin("validation", { allowed: ["리드", "상담", "제안", "계약", "종료"] });
+  await p.getByLabel("딜 검색").fill("1000-2011");
+  await card("가짜브랜드11").dragTo(col("discovery"));
+  ok("간결한 드롭다운: 상담으로 저장", await until(async () => (await rowsOf("가짜브랜드11")).every((r) => r[C.stage] === "상담")));
+  await card("가짜브랜드11").dragTo(col("proposal"));
+  ok("간결한 드롭다운: 제안으로 저장", await until(async () => (await rowsOf("가짜브랜드11")).every((r) => r[C.stage] === "제안")));
+  await card("가짜브랜드11").dragTo(col("won"));
+  await p.getByRole("alertdialog").getByRole("button", { name: "계약으로 전환" }).click();
+  ok("간결한 드롭다운: 계약으로 저장", await until(async () => (await rowsOf("가짜브랜드11")).every((r) => r[C.stage] === "계약")));
+  await p.getByLabel("딜 검색").fill("1000-2013");
+  await card("가짜브랜드13").dragTo(col("closed"), { targetPosition: { x: 120, y: 200 } });
+  await p.getByRole("alertdialog").getByRole("button", { name: "종료 처리" }).click();
+  ok("간결한 드롭다운: 종료로 저장", await until(async () => (await rowsOf("가짜브랜드13")).every((r) => r[C.stage] === "종료")));
+
   // 파이프라인 ↔ 리드 인박스 이동 시 재로그인 없음
   await p.getByLabel("딜 검색").fill("");
   await p.goto(`${BASE}/leads`, { waitUntil: "networkidle" });

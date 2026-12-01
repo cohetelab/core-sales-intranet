@@ -28,6 +28,7 @@ http.createServer(async (req, res) => {
     if (op === "down") { down = !!a.down; return send({ ok: true }); }
     if (op === "append") { data.rows.push(tmpl(a.cells)); return send({ ok: true, row: data.rows.length }); }
     if (op === "set") { data.set(a.row, a.col, a.value); return send({ ok: true }); }
+    if (op === "validation") { data.validations[5] = a.allowed; return send({ ok: true }); }
     if (op === "insert-above") { data.rows.splice(a.row - 1, 0, tmpl(a.cells || {})); return send({ ok: true }); }
     if (op === "race") { beforeNextUpdate = a && a.row ? a : null; return send({ ok: true }); }
     if (op === "dump") return send({ rows: data.rows, log: (env.sheets.find((s) => s.name === "인트라넷_기록") || { rows: [] }).rows, calls });
