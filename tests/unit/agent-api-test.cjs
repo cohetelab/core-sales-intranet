@@ -14,6 +14,8 @@ ok("에이전트용 리드: 단계·세부 단계·금액·채널·메모", lead
 ok("id 에도 전화번호가 없음(해시 id) · 같은 리드는 같은 id", !lead.id.includes("1011112222") && /^L[0-9a-f]{10}$/.test(lead.id) && lead.id === a.opaqueId("lead-01011112222"));
 ok("전화번호·이메일은 내보내지 않음", !JSON.stringify(lead).includes("010-1111") && !JSON.stringify(lead).includes("secret@mail.com") && !("phone" in lead) && !("email" in lead));
 ok("메모는 500자까지만", a.toAgentLead(cust({}), { memo: "가".repeat(900) }).memo.length === 500);
+const red = a.toAgentLead(cust({}), { memo: "연락처 010-1234-5678 / 02-123-4567 / maroni5170@naver.com 로 회신, 예산 3300000원, 12월 4일", nextAction: "070 4820 4443 로 전화" });
+ok("메모·다음 액션 속 이메일·전화번호는 가림(금액·날짜는 유지)", !/maroni|1234-5678|123-4567|4820/.test(JSON.stringify(red)) && red.memo.includes("[이메일]") && red.memo.includes("[전화]") && red.memo.includes("3300000원") && red.memo.includes("12월 4일") && red.nextAction.includes("[전화]"), red.memo);
 ok("종료 표시", a.toAgentLead(cust({ tags: ["실패/종료"] })).closed === true);
 
 const L = [

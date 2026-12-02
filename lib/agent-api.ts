@@ -35,6 +35,12 @@ export type AgentLead = {
   memo: string | null; // 메모(500자까지)
 };
 
+// 메모·다음 액션 같은 자유 글에 적힌 이메일·전화번호는 가린다.
+export const redactContacts = (t: string) =>
+  t
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, "[이메일]")
+    .replace(/(?<![\d])(?:\+?82[-\s]?)?0?\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}(?![\d])/g, "[전화]");
+
 const CHANNELS = ["홈페이지", "META", "유선", "기타"];
 
 // 리드 id 에는 전화번호 숫자가 들어 있어서(lead-0108…) 그대로 내보내지 않는다. 같은 리드는 항상 같은 값이 되는 짧은 해시를 쓴다.
@@ -53,10 +59,10 @@ export function toAgentLead(c: Customer, raw?: { memo?: string; nextAction?: str
     channel: c.tags.find((t) => CHANNELS.includes(t)) ?? null,
     receivedAt: c.createdAt,
     lastActivityAt: c.lastActivityAt,
-    nextAction: (raw?.nextAction ?? "").trim() || null,
+    nextAction: redactContacts((raw?.nextAction ?? "").trim()) || null,
     probability: (raw?.probability ?? "").trim() || null,
     contractAmount: amount > 0 ? amount : null,
-    memo: (raw?.memo ?? "").trim().slice(0, 500) || null,
+    memo: redactContacts((raw?.memo ?? "").trim()).slice(0, 500) || null,
   };
 }
 
