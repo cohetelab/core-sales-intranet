@@ -118,10 +118,10 @@ const list = (dir, suffix) => fs.readdirSync(T(dir)).filter((f) => f.endsWith(su
     for (const p of Object.values(PORT)) if (await portBusy(p)) { console.error(`포트 ${p}를 이미 쓰는 프로세스가 있습니다. 끄고 다시 실행해 주세요.`); process.exit(2); }
 
     // 기존 시험은 두 사람이 모두 화면 설정을 바꾸므로 둘 다 관리자로 둔다(관리자 비밀번호 없음). 관리자 구분 시험은 아래에서 따로 서버를 띄운다.
-    const sheetEnv = { SHEET_SCRIPT_URL: `http://127.0.0.1:${PORT.sheet}/exec`, SHEET_SCRIPT_TOKEN: "secret-token", LEADS_PASSCODE: "lead-pass", WORKSPACE_CONFIG_FILE: CONFIG_FILE, LEADS_ADMINS: "이익재(Ian),김세현(Connor)", AGENT_API_TOKEN: "agent-test-token-123456" };
+    const sheetEnv = { SHEET_SCRIPT_URL: `http://127.0.0.1:${PORT.sheet}/exec`, SHEET_SCRIPT_TOKEN: "secret-token", LEADS_PASSCODE: "lead-pass", WORKSPACE_CONFIG_FILE: CONFIG_FILE, LEADS_ADMINS: "이익재(Ian),김세현(Connor)", AGENT_API_TOKEN: "agent-test-token-123456", AGENT_WRITE_TOKEN: "agent-write-token-123456" };
     const slackEnv = { ...sheetEnv, CRON_SECRET: "test-cron-secret-1234567890", SLACK_SIGNING_SECRET: "test-signing-secret" };
-    const warm = ["/api/agent/leads", "/api/agent/summary", "/api/slack/events", "/qa", "/api/leads/feedback", "/api/leads/session", "/api/leads/digest", "/api/cron/digest", "/", "/leads", "/pipeline", "/reports"];
-    const sheetSuites = ["workspace", "workspace-team", "home", "mine", "closed", "cleanup", "retouch", "target", "won", "detail", "settlement-setup", "former", "agent-api", "record", "history", "response", "pipeline", "reports", "checks", "missing", "kanban"].map((n) => T("browser", `${n}-ui.cjs`));
+    const warm = ["/api/agent/actions", "/api/agent/leads", "/api/agent/summary", "/api/slack/events", "/qa", "/api/leads/feedback", "/api/leads/session", "/api/leads/digest", "/api/cron/digest", "/", "/leads", "/pipeline", "/reports"];
+    const sheetSuites = ["workspace", "workspace-team", "home", "mine", "closed", "cleanup", "retouch", "target", "won", "detail", "settlement-setup", "former", "agent-api", "agent-actions", "record", "history", "response", "pipeline", "reports", "checks", "missing", "kanban"].map((n) => T("browser", `${n}-ui.cjs`));
 
     const groups = [
       { title: "시트 연동 화면", env: sheetEnv, items: sheetSuites.map((f) => [f]), sheet: true },

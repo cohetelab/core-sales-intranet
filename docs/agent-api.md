@@ -36,3 +36,24 @@ curl -s -H "Authorization: Bearer $AGENT_API_TOKEN" \
 curl -s -H "Authorization: Bearer $AGENT_API_TOKEN" \
   "https://core-sales-intranet.vercel.app/api/agent/summary"
 ```
+
+## POST /api/agent/actions — 리드 1건 고치기 (쓰기)
+
+읽기 토큰과 **다른** 토큰을 씁니다: `Authorization: Bearer <AGENT_WRITE_TOKEN>` (읽기 토큰으로는 401). 분당 20회.
+
+허용 동작은 3가지뿐이고, 한 번에 리드 1건만 바꿉니다(일괄 변경 없음).
+
+| action | 필드 | 효과 |
+|---|---|---|
+| `assign` | `owner`(영업 담당자 이름 또는 `미배정`) | 시트 담당자 칸 |
+| `memo` | `text`(300자 이하) | 메모 칸에 `[CORE 12.02 요청자] 내용` 줄 추가(같은 내용은 중복 추가 안 함) |
+| `stage` | `stage`(리드·부재중·연락됨·딜 (제안중)·제안서 전달·견적서 전달·계약서 전달 등) | 시트 단계 칸. **성사·계약·종료로는 바꿀 수 없음**(계약 전환은 금액·성사 이유를 받는 인트라넷 화면에서만) |
+
+공통 필드: `id`(조회 API가 준 id), `requestedBy`(요청한 사람 이름, 필수).
+
+### 2단계 확인
+1. `confirm` 없이 보내면 **저장하지 않고** `{ executed:false, preview, confirm, expiresInSeconds }` 를 돌려줍니다.
+2. 요청한 사람에게 `preview`를 보여 주고 동의를 받은 뒤, **같은 본문에 `confirm` 값을 붙여** 다시 보내야 실행됩니다.
+3. `confirm`은 내용에 묶인 서명이라 내용이 바뀌면 400이고, 10분 뒤 만료됩니다.
+
+실행 결과는 #core-sales-dev 에 `CORE 요청(요청자) 실행: …`으로 남습니다.

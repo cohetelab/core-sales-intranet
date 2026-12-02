@@ -38,6 +38,8 @@ async function note(text: string) {
   }
 }
 
+export const devNote = note;
+
 async function messageAt(channel: string, ts: string): Promise<SlackMessage | null> {
   const r = await slackApi<{ messages?: SlackMessage[] }>("conversations.history", { channel, latest: ts, inclusive: "true", limit: "1" });
   if (!r.ok) return null;
