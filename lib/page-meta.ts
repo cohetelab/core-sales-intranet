@@ -19,6 +19,7 @@ export const PAGE_META: Record<string, string> = {
   "/ad-creatives": "광고소재",
   "/landing-pages": "랜딩페이지",
   "/references": "레퍼런스",
+  "/references/manage": "레퍼런스 관리",
   "/video-references": "영상 레퍼런스",
   "/agents": "에이전트 허브",
   "/agents/routines": "에이전트 루틴",

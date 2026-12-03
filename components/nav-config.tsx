@@ -118,6 +118,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
       { title: "광고소재", url: "/ad-creatives", icon: <MegaphoneIcon /> },
       { title: "랜딩페이지", url: "/landing-pages", icon: <LayoutTemplateIcon /> },
       { title: "레퍼런스", url: "/references", icon: <BookmarkIcon /> },
+      { title: "레퍼런스 관리", url: "/references/manage", icon: <ShieldCheckIcon /> },
       { title: "영상 레퍼런스", url: "/video-references", icon: <FilmIcon /> },
     ],
   },
