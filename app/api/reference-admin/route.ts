@@ -41,13 +41,15 @@ function parseVideo(body: Record<string, unknown>): Omit<ReferenceVideo, "id"> |
   const product = inputString(body, "product", 300);
   const poster = inputString(body, "poster", 2048);
   const videoUrl = inputString(body, "v", 2048) || inputString(body, "mp4", 2048);
+  const sourceUrl = inputString(body, "sourceUrl", 2048);
   if (!brand || !product) return "브랜드와 제품을 입력해 주세요.";
   if (!poster || !validMediaUrl(poster)) return "공개 썸네일 URL을 확인해 주세요.";
   if (!videoUrl || !validMediaUrl(videoUrl)) return "재생 가능한 MP4 또는 WebM URL을 입력해 주세요.";
+  if (sourceUrl && !validMediaUrl(sourceUrl)) return "게시물 원본 URL을 확인해 주세요.";
   const order = Number(body.order);
   if (!Number.isSafeInteger(order) || order < 0 || order > 1_000_000) return "표시 순서를 확인해 주세요.";
   return {
-    categoryId, brand, product, poster, v: videoUrl, mp4: videoUrl,
+    categoryId, brand, product, poster, v: videoUrl, mp4: videoUrl, sourceUrl,
     g: inputString(body, "g", 80), cat: inputString(body, "cat", 80),
     views: inputString(body, "views", 40), er: inputString(body, "er", 40),
     vs: inputString(body, "vs", 2048), q: inputString(body, "q", 40),

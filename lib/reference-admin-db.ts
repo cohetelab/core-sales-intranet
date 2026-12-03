@@ -15,6 +15,7 @@ export type ReferenceVideo = {
   poster: string;
   v: string;
   mp4: string;
+  sourceUrl: string;
   vs: string;
   q: string;
   featuredRank: string;
@@ -44,7 +45,7 @@ const toVideo = (row: { id: string; category_id: string; body: Record<string, un
   return {
     id: Number(row.id), categoryId: Number(row.category_id), brand: value("brand"), product: value("product"),
     g: value("g"), cat: value("cat"), views: value("views"), er: value("er"), poster: value("poster"),
-    v: value("v"), mp4: value("mp4"), vs: value("vs"), q: value("q"), featuredRank: value("featuredRank"),
+    v: value("v"), mp4: value("mp4"), sourceUrl: value("sourceUrl"), vs: value("vs"), q: value("q"), featuredRank: value("featuredRank"),
     order: row.sort_order, visible: row.visible,
   };
 };

@@ -9,11 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CORERANK_REFERENCES_URL } from "@/lib/corerank-references";
+import type { Campaign } from "@/lib/campaign-store";
+import type { Influencer } from "@/lib/influencer-data";
+import { referencePrefill } from "@/lib/reference-prefill";
 import type { ReferenceCategory, ReferenceVideo } from "@/lib/reference-admin-db";
 
 type Draft = Omit<ReferenceVideo, "id"> & { id?: number };
 const emptyDraft = (categoryId = 0): Draft => ({
-  categoryId, brand: "", product: "", g: "", cat: "", views: "", er: "", poster: "", v: "", mp4: "", vs: "", q: "",
+  categoryId, brand: "", product: "", g: "", cat: "", views: "", er: "", poster: "", v: "", mp4: "", sourceUrl: "", vs: "", q: "",
   featuredRank: "", order: 0, visible: false,
 });
 const mediaUrl = (value: string) => value.startsWith("/uploads/") ? new URL(value, CORERANK_REFERENCES_URL).href : value;
@@ -44,6 +47,8 @@ export default function ReferenceManagePage() {
   const [uploading, setUploading] = React.useState<"poster" | "video" | null>(null);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [prefillSource, setPrefillSource] = React.useState<string | null>(null);
+  const prefillHandled = React.useRef(false);
 
   const load = React.useCallback(async () => {
     const result = await responseJson(await fetch("/api/reference-admin", { cache: "no-store" }));
@@ -62,6 +67,30 @@ export default function ReferenceManagePage() {
     }).catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "관리자 상태를 확인하지 못했습니다."); });
     return () => { active = false; };
   }, [load]);
+
+  React.useEffect(() => {
+    if (!authenticated || !categories.length || prefillHandled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const campaignId = params.get("campaignId");
+    if (!campaignId) return;
+    prefillHandled.current = true;
+    Promise.resolve().then(() => {
+      try {
+        const campaigns = JSON.parse(window.localStorage.getItem("core-sales-campaigns-v1") ?? "[]") as Campaign[];
+        const campaign = Array.isArray(campaigns) ? campaigns.find(item => item.id === campaignId) : undefined;
+        if (!campaign) { setError("이 브라우저에서 캠페인을 찾지 못했습니다. 캠페인을 만든 브라우저에서 다시 열어 주세요."); return; }
+        const creatorId = params.get("creatorId");
+        const creator = creatorId ? campaign.creators?.find(item => item.influencerId === creatorId) : undefined;
+        if (creatorId && !creator) { setError("캠페인에서 크리에이터를 찾지 못했습니다. 캠페인 상세에서 다시 선택해 주세요."); return; }
+        const rawInfluencers = JSON.parse(window.localStorage.getItem("core-sales-influencers-v1") ?? "[]") as Influencer[];
+        const influencer = Array.isArray(rawInfluencers) ? rawInfluencers.find(item => item.id === creatorId) : undefined;
+        const filled = referencePrefill(campaign, creator, influencer);
+        setDraft({ ...emptyDraft(), ...filled, order: Math.max(0, ...videos.map(video => video.order)) + 1 });
+        setPrefillSource(`${campaign.name}${influencer ? ` · @${influencer.handle}` : ""}`);
+        setNotice("캠페인 정보로 등록 폼을 채웠습니다. 카테고리·썸네일·영상 파일을 확인한 뒤 저장해 주세요.");
+      } catch { setError("브라우저에 저장된 캠페인 정보를 읽지 못했습니다. 캠페인 상세에서 다시 열어 주세요."); }
+    });
+  }, [authenticated, categories, videos]);
 
   const filtered = React.useMemo(() => videos.filter((video) => {
     if (categoryFilter !== "all" && video.categoryId !== Number(categoryFilter)) return false;
@@ -95,6 +124,7 @@ export default function ReferenceManagePage() {
       }));
       const refreshed = await load();
       setDraft(refreshed.videos.find(video => video.id === result.video.id) ?? null);
+      setPrefillSource(null);
       setNotice(successMessage);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "저장하지 못했습니다."); }
     finally { setBusy(false); }
@@ -149,14 +179,14 @@ export default function ReferenceManagePage() {
         <section className="min-w-0 overflow-hidden rounded-2xl border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
             <div><h2 className="font-semibold">영상 목록</h2><p className="mt-0.5 text-xs text-muted-foreground">{filtered.length}개 표시</p></div>
-            <Button size="sm" onClick={() => { setDraft({ ...emptyDraft((categories.find(category => category.visible) ?? categories[0])?.id), order: Math.max(0, ...videos.map(video => video.order)) + 1 }); setError(""); setNotice(""); }}><PlusIcon className="size-4" /> 새 레퍼런스</Button>
+            <Button size="sm" onClick={() => { setDraft({ ...emptyDraft((categories.find(category => category.visible) ?? categories[0])?.id), order: Math.max(0, ...videos.map(video => video.order)) + 1 }); setPrefillSource(null); setError(""); setNotice(""); }}><PlusIcon className="size-4" /> 새 레퍼런스</Button>
           </div>
           <div className="grid gap-2 border-b p-4 sm:grid-cols-[1fr_150px_120px]">
             <div className="relative"><SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="레퍼런스 검색" className="pl-9" placeholder="브랜드·제품 검색" value={search} onChange={event => setSearch(event.target.value)} /></div>
             <select aria-label="카테고리 필터" className="h-9 rounded-md border bg-background px-2 text-sm" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="all">전체 카테고리</option>{categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}</select>
             <select aria-label="공개 상태 필터" className="h-9 rounded-md border bg-background px-2 text-sm" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">전체 상태</option><option value="public">공개</option><option value="hidden">비공개</option></select>
           </div>
-          {filtered.length === 0 ? <p className="p-12 text-center text-sm text-muted-foreground">조건에 맞는 레퍼런스가 없습니다.</p> : <div className="max-h-[740px] divide-y overflow-y-auto">{filtered.map(video => <button key={video.id} type="button" onClick={() => { setDraft({ ...video }); setError(""); setNotice(""); }} className={`flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-muted/50 ${draft?.id === video.id ? "bg-muted/70" : ""}`}>
+          {filtered.length === 0 ? <p className="p-12 text-center text-sm text-muted-foreground">조건에 맞는 레퍼런스가 없습니다.</p> : <div className="max-h-[740px] divide-y overflow-y-auto">{filtered.map(video => <button key={video.id} type="button" onClick={() => { setDraft({ ...video }); setPrefillSource(null); setError(""); setNotice(""); }} className={`flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-muted/50 ${draft?.id === video.id ? "bg-muted/70" : ""}`}>
             <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-muted">{video.poster ? <ReferenceThumbnail src={video.poster} alt="" className="size-full object-cover" /> : <ImagePlusIcon className="m-5 size-6 text-muted-foreground" />}</div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{video.brand}</p><p className="truncate text-xs text-muted-foreground">{video.product}</p><p className="mt-1 text-xs text-muted-foreground">{categoryName(video.categoryId)} · 순서 {video.order}</p></div>
             <span className={`shrink-0 rounded-full px-2 py-1 text-xs ${video.visible ? "bg-emerald-50 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{video.visible ? "공개" : "비공개"}</span>
@@ -165,11 +195,13 @@ export default function ReferenceManagePage() {
 
         <section className="rounded-2xl border bg-card p-4 sm:p-6 lg:sticky lg:top-4">
           {!draft ? <div className="py-24 text-center"><ImagePlusIcon className="mx-auto size-8 text-muted-foreground/60" /><p className="mt-3 text-sm font-medium">레퍼런스를 선택하세요</p><p className="mt-1 text-xs text-muted-foreground">왼쪽 목록을 누르거나 새 레퍼런스를 추가할 수 있습니다.</p></div> : <form onSubmit={event => { event.preventDefault(); void save(draft, draft.id ? "변경 사항을 저장했습니다." : "새 레퍼런스를 저장했습니다."); }} className="space-y-4">
+            {prefillSource && <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm"><p className="font-medium">{prefillSource}에서 가져온 입력값</p><p className="mt-0.5 text-xs text-muted-foreground">아직 저장되지 않았습니다. 카테고리와 미디어를 확인하고 아래에서 저장해 주세요.</p></div>}
             <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{draft.id ? "레퍼런스 편집" : "새 레퍼런스"}</h2><p className="mt-0.5 text-xs text-muted-foreground">저장하면 공개 페이지에 반영됩니다. 새 항목은 비공개로 시작합니다.</p></div>{draft.id && <span className="text-xs text-muted-foreground">#{draft.id}</span>}</div>
             <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="ref-category">카테고리 *</Label><select id="ref-category" required className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={draft.categoryId || ""} onChange={event => setField("categoryId", Number(event.target.value))}><option value="" disabled>선택</option>{categories.map(category => <option key={category.id} value={category.id}>{category.label}{category.visible ? "" : " (비공개)"}</option>)}</select></div><div className="space-y-1.5"><Label htmlFor="ref-order">표시 순서</Label><Input id="ref-order" type="number" min={0} max={1000000} value={draft.order} onChange={event => setField("order", Number(event.target.value))} /></div></div>
             <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="ref-brand">브랜드 *</Label><Input id="ref-brand" maxLength={120} required value={draft.brand} onChange={event => setField("brand", event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor="ref-product">제품·캠페인 *</Label><Input id="ref-product" maxLength={300} required value={draft.product} onChange={event => setField("product", event.target.value)} /></div></div>
             <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="ref-group">분야</Label><Input id="ref-group" value={draft.g} onChange={event => setField("g", event.target.value)} placeholder="예: 뷰티" /></div><div className="space-y-1.5"><Label htmlFor="ref-cat">유형</Label><Input id="ref-cat" value={draft.cat} onChange={event => setField("cat", event.target.value)} placeholder="예: 숏폼" /></div></div>
             <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="ref-views">조회수 표시</Label><Input id="ref-views" value={draft.views} onChange={event => setField("views", event.target.value)} placeholder="예: 12.3만" /></div><div className="space-y-1.5"><Label htmlFor="ref-er">참여율 표시</Label><Input id="ref-er" value={draft.er} onChange={event => setField("er", event.target.value)} placeholder="예: 4.2%" /></div></div>
+            <div className="space-y-1.5"><Label htmlFor="ref-source-url">게시물 원본 URL</Label><Input id="ref-source-url" type="url" value={draft.sourceUrl} onChange={event => setField("sourceUrl", event.target.value)} placeholder="https://www.instagram.com/reel/..." /><p className="text-xs text-muted-foreground">캠페인에 기록된 게시물 링크입니다. 아래 재생 영상 URL과 별도로 저장됩니다.</p>{draft.sourceUrl && <a href={draft.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline underline-offset-2">게시물 원본 열기 <ExternalLinkIcon className="size-3" /></a>}</div>
             <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">노출 설정</summary><div className="mt-3 grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="ref-featured">TOP 3 순위</Label><Input id="ref-featured" type="number" min={1} max={3} value={draft.featuredRank} onChange={event => setField("featuredRank", event.target.value)} placeholder="1~3" /></div><div className="space-y-1.5"><Label htmlFor="ref-score">영상 품질 점수</Label><Input id="ref-score" type="number" value={draft.q} onChange={event => setField("q", event.target.value)} /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ref-short-video">그리드 저용량 영상 URL</Label><Input id="ref-short-video" value={draft.vs} onChange={event => setField("vs", event.target.value)} placeholder="선택 사항" /></div></div></details>
             <div className="space-y-2"><Label htmlFor="ref-poster">썸네일 URL *</Label><div className="flex gap-2"><Input id="ref-poster" type="text" required value={draft.poster} onChange={event => setField("poster", event.target.value)} placeholder="https://…" /><label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-3 text-xs hover:bg-muted"><UploadIcon className="size-3.5" />{uploading === "poster" ? "업로드 중" : "사진 업로드"}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={Boolean(uploading)} onChange={event => { const file = event.target.files?.[0]; if (file) void uploadFile(file, "poster"); event.target.value = ""; }} /></label></div>{draft.poster && <ReferenceThumbnail src={draft.poster} alt="썸네일 미리보기" className="h-32 w-24 rounded-lg border object-cover" />}</div>
             <div className="space-y-2"><Label htmlFor="ref-video">영상 URL *</Label><div className="flex gap-2"><Input id="ref-video" type="text" required value={draft.v || draft.mp4} onChange={event => { setField("v", event.target.value); setField("mp4", event.target.value); }} placeholder="MP4 또는 WebM URL" /><label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-3 text-xs hover:bg-muted"><UploadIcon className="size-3.5" />{uploading === "video" ? "업로드 중" : "영상 업로드"}<input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={Boolean(uploading)} onChange={event => { const file = event.target.files?.[0]; if (file) void uploadFile(file, "video"); event.target.value = ""; }} /></label></div><p className="text-xs text-muted-foreground">게시물 링크 대신 재생 가능한 영상 파일 주소를 입력하세요. 영상은 최대 250MB입니다.</p></div>

@@ -10,13 +10,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InsightsTab, SettlementTab } from "@/components/campaign/insights-settlement";
 import { ProgressTab } from "@/components/campaign/progress-tab";
+import { ReferenceTab } from "@/components/campaign/reference-tab";
 import { SelectionTab } from "@/components/campaign/selection-tab";
 import { TaskBoard } from "@/components/campaign/task-board";
 import { CampaignNotes } from "@/components/campaign/campaign-notes";
 import { progressPercent, useCampaigns } from "@/lib/campaign-store";
 import { useInfluencerStore } from "@/lib/influencer-store";
 
-type TabValue = "selection" | "progress" | "tasks" | "notes" | "insights" | "settlement";
+type TabValue = "selection" | "progress" | "tasks" | "notes" | "insights" | "settlement" | "references";
 
 export default function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -46,7 +47,7 @@ export default function CampaignDetailPage() {
   const needsMetrics = campaign.creators.some((c) => c.upload === "done" && c.views === 0);
   const isShortform = campaign.campaignType === "shortform";
   const selectionRequired = !isShortform && campaign.selectionConfirmed === false;
-  const visibleTab = isShortform && !["tasks", "notes"].includes(tab) ? "tasks" : selectionRequired && (tab === "progress" || tab === "insights" || tab === "settlement") ? "selection" : tab;
+  const visibleTab = isShortform && !["tasks", "notes", "references"].includes(tab) ? "tasks" : selectionRequired && (tab === "progress" || tab === "insights" || tab === "settlement") ? "selection" : tab;
 
   return (
     <div className="space-y-4">
@@ -85,6 +86,7 @@ export default function CampaignDetailPage() {
             {needsMetrics && <span className="size-1.5 rounded-full bg-destructive" aria-label="수치 입력 필요" />}
           </TabsTrigger>}
           {!isShortform && <TabsTrigger value="settlement" disabled={selectionRequired}>정산</TabsTrigger>}
+          <TabsTrigger value="references">레퍼런스</TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -120,6 +122,7 @@ export default function CampaignDetailPage() {
           onUpdateCreator={(iid, patch) => updateCreator(campaign.id, iid, patch)}
         />
       )}
+      {visibleTab === "references" && <ReferenceTab campaign={campaign} influencerById={influencerById} />}
     </div>
   );
 }
